@@ -1,0 +1,21 @@
+# Hasil build
+out/
+*.class
+
+# Database asli (jangan pernah masuk repo)
+data/
+*.mv.db
+*.trace.db
+
+# Struk hasil cetak/uji
+struk/
+
+# Cache hasil ambil dataset
+dataset/.cache/
+
+# Berkas editor / OS
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store

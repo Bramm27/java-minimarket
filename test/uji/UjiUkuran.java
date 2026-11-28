@@ -1,0 +1,38 @@
+import javax.swing.*;
+import java.awt.*;
+
+/** Cetak ukuran panel ringkasan kasir untuk mendiagnosa scrollbar. */
+public class UjiUkuran {
+    public static void main(String[] a) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame f = new minimarket.ui.MainFrame();
+            f.setVisible(true);
+            JTabbedPane tab = null;
+            for (Component c : f.getContentPane().getComponents()) {
+                if (c instanceof JTabbedPane) tab = (JTabbedPane) c;
+            }
+            Component kasir = tab.getComponentAt(0);
+            System.out.println("frame " + f.getSize());
+            System.out.println("kasir " + kasir.getSize());
+            telusur(kasir, 0);
+            f.dispose();
+        });
+        System.exit(0);
+    }
+
+    static void telusur(Component c, int d) {
+        if (c instanceof JScrollPane) {
+            JScrollPane sp = (JScrollPane) c;
+            Component view = sp.getViewport().getView();
+            System.out.println("  ".repeat(d) + "scrollpane " + sp.getSize()
+                    + " viewpref=" + view.getPreferredSize()
+                    + " extent=" + sp.getViewport().getExtentSize()
+                    + " barVisible=" + sp.getVerticalScrollBar().isVisible());
+            telusur(view, d + 1);
+            return;
+        }
+        if (c instanceof Container) {
+            for (Component k : ((Container) c).getComponents()) telusur(k, d);
+        }
+    }
+}

@@ -104,7 +104,8 @@ Ada kolom pencarian dan total nilai stok.
 ## 4. Struk PDF
 
 - Lokasi: `struk/<no_struk>.pdf`, satu halaman seukuran struk thermal
-  (228x244 pt), font Courier, lebar teks 40 kolom.
+  (lebar 228 pt, tinggi mengikuti jumlah baris, sekitar 240-280 pt), font
+  Courier, lebar teks 40 kolom.
 - Dibuat langsung oleh `src/minimarket/util/StrukPdf.java` (PDF 1.4 manual,
   tanpa library), jadi tidak ada dependensi tambahan.
 - Bisa dibuka di Evince, Okular, Adobe Reader, browser, atau dicetak ke kertas

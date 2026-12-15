@@ -15,19 +15,27 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 
-/** Jendela utama aplikasi kasir minimarket. */
+/**
+ * Jendela utama aplikasi kasir minimarket.
+ *
+ * Berisi header (nama toko + jam berjalan) di atas, lalu tiga tab:
+ * Kasir, Riwayat Transaksi, dan Data Produk.
+ */
 public class MainFrame extends JFrame {
 
+    /** Format tampilan jam di header. */
     private static final DateTimeFormatter JAM = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy  HH:mm:ss");
 
+    /** Rakit jendela: header + tiga tab, lalu atur ukuran dan posisi. */
     public MainFrame() {
         super("Toko Kita - Kasir Minimarket");
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);       // tutup jendela = keluar aplikasi
         setMinimumSize(new Dimension(1100, 700));
         setLayout(new BorderLayout());
 
         add(buatHeader(), BorderLayout.NORTH);
 
+        // Tiga tab utama aplikasi.
         JTabbedPane tab = new JTabbedPane();
         tab.addTab("  Kasir  ", new KasirPanel());
         tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel());
@@ -35,14 +43,16 @@ public class MainFrame extends JFrame {
         add(tab, BorderLayout.CENTER);
 
         setSize(1280, 880);
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(null);                   // tampilkan di tengah layar
     }
 
+    /** Bangun header: nama toko (kiri) dan jam berjalan (kanan). */
     private JPanel buatHeader() {
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(Theme.HIJAU);
         header.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
 
+        // Bagian kiri: nama toko + alamat.
         JLabel nama = new JLabel("TOKO KITA");
         nama.setFont(Theme.JUDUL);
         nama.setForeground(Color.WHITE);
@@ -57,6 +67,7 @@ public class MainFrame extends JFrame {
         kiri.add(sub);
         header.add(kiri, BorderLayout.WEST);
 
+        // Bagian kanan: jam berjalan, diperbarui tiap 1 detik oleh Timer.
         JLabel jam = new JLabel("", SwingConstants.RIGHT);
         jam.setFont(Theme.SUBJUDUL);
         jam.setForeground(Theme.KUNING);

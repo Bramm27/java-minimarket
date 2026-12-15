@@ -15,7 +15,12 @@ import minimarket.model.Transaksi;
 /**
  * Isi riwayat transaksi contoh (30 transaksi dalam 14 hari terakhir) supaya
  * tab Riwayat tidak kosong saat program pertama kali didemokan.
- * Jalankan: java -cp lib/h2-2.3.232.jar:out uji.DemoData
+ *
+ * Jalankan: java -cp "lib/*:out" uji.DemoData
+ *
+ * Data diacak dengan seed TETAP (20261118L), jadi hasilnya selalu sama.
+ * Catatan: diskon contoh dibulatkan ke ratusan terdekat (bukan rumus kasir
+ * asli di Hitung.diskonMember) - ini hanya data demo, bukan perhitungan nyata.
  */
 public final class DemoData {
 
@@ -24,19 +29,21 @@ public final class DemoData {
         ProdukDAO produkDAO = new ProdukDAO();
         TransaksiDAO dao = new TransaksiDAO();
         List<Produk> semua = produkDAO.semua();
-        Random rnd = new Random(20261118L);
+        Random rnd = new Random(20261118L);      // seed tetap -> hasil deterministik
 
         String[] kasir = {"Siti", "Budi", "Rina"};
         String[] metode = {"TUNAI", "TUNAI", "QRIS", "DEBIT"};
 
         int dibuat = 0;
         for (int i = 0; i < 30; i++) {
+            // Waktu acak dalam 14 hari terakhir, jam kerja 08:00-19:59.
             LocalDateTime waktu = LocalDateTime.now()
                     .minusDays(rnd.nextInt(14))
                     .withHour(8 + rnd.nextInt(12))
                     .withMinute(rnd.nextInt(60))
                     .withSecond(rnd.nextInt(60));
 
+            // 1-4 macam barang acak; produk stok <3 dilewati.
             int jmlItem = 1 + rnd.nextInt(4);
             List<ItemKeranjang> items = new ArrayList<>();
             for (int j = 0; j < jmlItem; j++) {
@@ -51,6 +58,7 @@ public final class DemoData {
                 continue;
             }
 
+            // Hitung total; ~25% transaksi diberi diskon member (dibulatkan ke ratusan).
             int subtotal = items.stream().mapToInt(ItemKeranjang::subtotal).sum();
             boolean member = rnd.nextInt(4) == 0;
             int diskon = member ? (int) (Math.round(subtotal * 0.05 / 100.0) * 100) : 0;
@@ -58,6 +66,7 @@ public final class DemoData {
             String mtd = metode[rnd.nextInt(metode.length)];
             int bayar = "TUNAI".equals(mtd) ? ((total + 4999) / 5000) * 5000 : total;
 
+            // Rakit transaksi lalu simpan (sekaligus potong stok).
             Transaksi t = new Transaksi();
             t.setNoStruk(dao.nomorStrukBaru(waktu));
             t.setWaktu(waktu);

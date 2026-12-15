@@ -20,13 +20,20 @@ import minimarket.ui.MainFrame;
 import minimarket.ui.StrukDialog;
 import minimarket.util.Struk;
 
-/** Tangkap tampilan tiap tab + dialog struk ke berkas PNG (verifikasi tata letak). */
+/**
+ * Tangkap tampilan tiap tab + dialog struk ke berkas PNG (verifikasi tata letak).
+ *
+ * Jalankan: java -cp "lib/*:out" uji.UjiTangkap [folder-keluaran]
+ * Butuh lingkungan bergrafis (X/Wayland). Butuh satu transaksi di DB untuk
+ * menangkap dialog struk; kalau kosong, hanya tab yang diambil.
+ */
 public final class UjiTangkap {
 
     public static void main(String[] args) throws Exception {
         Database.init();
         String keluar = args.length > 0 ? args[0] : "/home/Bram/.hermes/cache/scratch";
 
+        // Buka jendela utama di event-thread Swing, lalu tunggu render selesai.
         final MainFrame[] ref = new MainFrame[1];
         SwingUtilities.invokeAndWait(() -> {
             MainFrame f = new MainFrame();
@@ -37,8 +44,9 @@ public final class UjiTangkap {
         Thread.sleep(1200);
 
         JTabbedPane tab = cariTab(frame.getContentPane());
-        Robot robot = new Robot();
+        Robot robot = new Robot();       // Robot = ambil gambar layar
 
+        // Tangkap tiap tab: kasir, riwayat, produk.
         String[] nama = {"kasir", "riwayat", "produk"};
         for (int i = 0; i < nama.length; i++) {
             final int idx = i;
@@ -51,7 +59,8 @@ public final class UjiTangkap {
             System.out.println("tersimpan: " + out + " " + out.length() + " B");
         }
 
-        // dialog struk dari transaksi terakhir di DB
+        // Tangkap dialog struk dari transaksi terakhir di DB (dibuat modeless
+        // supaya tidak memblokir skrip).
         TransaksiDAO dao = new TransaksiDAO();
         var daftar = dao.riwayat(null, null, null);
         if (!daftar.isEmpty()) {
@@ -77,6 +86,7 @@ public final class UjiTangkap {
         System.exit(0);
     }
 
+    /** Cari JTabbedPane di dalam pohon komponen (rekursif). */
     private static JTabbedPane cariTab(Container c) {
         for (Component k : c.getComponents()) {
             if (k instanceof JTabbedPane t) {

@@ -1,0 +1,52 @@
+# Konfigurasi koneksi database (SALIN jadi db.properties lalu sesuaikan).
+#
+# PENTING: semua baris contoh di bawah ini masih KOMENTAR (diawali #).
+# Hapus tanda # pada blok yang mau dipakai, lalu isi user/password-nya.
+# Kalau tidak ada satu pun baris aktif, aplikasi memakai bawaan H2.
+#
+# Tanpa berkas ini aplikasi memakai bawaan: H2 embedded (./data/minimarket.mv.db).
+# Bisa juga diisi lewat system property: -Ddb.url=... -Ddb.user=... -Ddb.password=...
+#
+# ---------------------------------------------------------------
+# Contoh: MySQL
+# ---------------------------------------------------------------
+# db.dialect  = mysql
+# db.driver   = com.mysql.cj.jdbc.Driver
+# db.url      = jdbc:mysql://localhost:3306/minimarket?useSSL=false&serverTimezone=Asia/Jakarta
+# db.user     = minimarket
+# db.password = ubah-saya
+#
+# Prasyarat MySQL (jalankan sekali di server):
+#   CREATE DATABASE minimarket CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+#   CREATE USER 'minimarket'@'localhost' IDENTIFIED BY 'ubah-saya';
+#   GRANT ALL PRIVILEGES ON minimarket.* TO 'minimarket'@'localhost';
+#   FLUSH PRIVILEGES;
+# Lalu letakkan driver di lib/, mis. lib/mysql-connector-j-9.1.0.jar.
+# Tabel + impor 140 produk dibuat otomatis saat aplikasi pertama dijalankan.
+#
+# ---------------------------------------------------------------
+# Contoh: MariaDB (driver sudah tersedia di lib/ sebagai bawaan repo)
+# ---------------------------------------------------------------
+# db.dialect  = mariadb
+# db.driver   = org.mariadb.jdbc.Driver
+# db.url      = jdbc:mariadb://127.0.0.1:3306/minimarket
+# db.user     = minimarket
+# db.password = ubah-saya
+#
+# ---------------------------------------------------------------
+# Contoh: PostgreSQL
+# ---------------------------------------------------------------
+# db.dialect  = postgresql
+# db.driver   = org.postgresql.Driver
+# db.url      = jdbc:postgresql://localhost:5432/minimarket
+# db.user     = minimarket
+# db.password = ubah-saya
+#
+# ---------------------------------------------------------------
+# Bawaan (H2) - boleh dikosongkan / hapus berkas ini
+# ---------------------------------------------------------------
+# db.dialect  = h2
+# db.driver   = org.h2.Driver
+# db.url      = jdbc:h2:./data/minimarket;AUTO_SERVER=TRUE
+# db.user     = sa
+# db.password =

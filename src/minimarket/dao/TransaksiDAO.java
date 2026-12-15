@@ -12,21 +12,35 @@ import java.util.ArrayList;
 import java.util.List;
 
 import minimarket.db.Database;
+import minimarket.db.Sql;
 import minimarket.model.ItemKeranjang;
 import minimarket.model.Transaksi;
 
-/** Simpan transaksi + rincian, dan baca riwayat dari database. */
+/**
+ * Simpan transaksi + rincian, dan baca riwayat dari database.
+ * Semua perintah SQL diambil dari {@link Sql}.
+ */
 public class TransaksiDAO {
 
+    /** Dipakai untuk memotong stok produk di dalam transaksi simpan. */
     private final ProdukDAO produkDAO = new ProdukDAO();
 
     /**
-     * Simpan transaksi, rincian item, dan potong stok dalam satu transaksi DB.
-     * Kalau salah satu gagal, semuanya dibatalkan (rollback).
+     * Simpan transaksi, rincian item, dan potong stok dalam SATU transaksi
+     * database. Kalau salah satu langkah gagal, semuanya dibatalkan (rollback)
+     * sehingga tidak ada transaksi/setengah data yang tersimpan.
+     *
+     * Urutan kerja:
+     *   1. validasi input (ada item, uang bayar cukup),
+     *   2. INSERT header transaksi, ambil id otomatisnya,
+     *   3. INSERT semua rincian item (batch),
+     *   4. kurangi stok tiap produk; kalau stok kurang -> SQLException,
+     *   5. commit.
      *
      * @return id transaksi yang baru dibuat
      */
     public long simpan(Transaksi trx, List<ItemKeranjang> items) throws SQLException {
+        // 1) Validasi awal sebelum menyentuh database.
         if (items == null || items.isEmpty()) {
             throw new IllegalArgumentException("Transaksi tanpa item tidak bisa disimpan.");
         }
@@ -34,19 +48,13 @@ public class TransaksiDAO {
             throw new IllegalArgumentException("Uang bayar kurang dari total: bayar " + trx.bayar()
                     + " < total " + trx.total() + ".");
         }
-        String sqlTrx = """
-            INSERT INTO transaksi
-                (no_struk, waktu, kasir, metode_bayar, subtotal, diskon, total, bayar, kembali)
-            VALUES (?,?,?,?,?,?,?,?,?)
-            """;
-        String sqlDetail = """
-            INSERT INTO transaksi_detail (transaksi_id, kode, nama, harga, qty, subtotal)
-            VALUES (?,?,?,?,?,?)
-            """;
+        String sqlTrx = Sql.TRX_SIMPAN;
+        String sqlDetail = Sql.TRX_DETAIL_SIMPAN;
 
         try (Connection c = Database.connect()) {
-            c.setAutoCommit(false);
+            c.setAutoCommit(false);              // mulai mode transaksi manual
             try {
+                // 2) Simpan header; ambil id hasil auto-increment.
                 long id;
                 try (PreparedStatement ps = c.prepareStatement(sqlTrx, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setString(1, trx.noStruk());
@@ -64,6 +72,7 @@ public class TransaksiDAO {
                         id = rs.getLong(1);
                     }
                 }
+                // 3) Simpan semua rincian item sekaligus (batch).
                 try (PreparedStatement ps = c.prepareStatement(sqlDetail)) {
                     for (ItemKeranjang it : items) {
                         ps.setLong(1, id);
@@ -76,43 +85,46 @@ public class TransaksiDAO {
                     }
                     ps.executeBatch();
                 }
+                // 4) Potong stok tiap item (lempar error kalau stok kurang).
                 for (ItemKeranjang it : items) {
                     produkDAO.kurangiStok(c, it.kode(), it.qty());
                 }
+                // 5) Semua berhasil -> simpan permanen.
                 c.commit();
                 trx.setId(id);
                 return id;
             } catch (SQLException e) {
-                c.rollback();
+                c.rollback();                    // ada yang gagal -> batalkan semua
                 throw e;
             } finally {
-                c.setAutoCommit(true);
+                c.setAutoCommit(true);           // kembalikan mode normal
             }
         }
     }
 
-    /** Riwayat transaksi, opsional difilter rentang tanggal dan kata kunci no struk. */
+    /**
+     * Riwayat transaksi, opsional difilter rentang tanggal [dari, sampai] dan
+     * kata kunci nomor struk/nama kasir. Klausa filter ditambahkan dinamis
+     * hanya bila nilainya diisi, lalu diurutkan terbaru dulu.
+     */
     public List<Transaksi> riwayat(LocalDate dari, LocalDate sampai, String cari) throws SQLException {
-        StringBuilder sql = new StringBuilder("""
-            SELECT t.id, t.no_struk, t.waktu, t.kasir, t.metode_bayar, t.subtotal, t.diskon,
-                   t.total, t.bayar, t.kembali,
-                   (SELECT COUNT(*) FROM transaksi_detail d WHERE d.transaksi_id = t.id) AS jml_item,
-                   (SELECT COALESCE(SUM(d.qty),0) FROM transaksi_detail d WHERE d.transaksi_id = t.id) AS jml_qty
-            FROM transaksi t WHERE 1 = 1
-            """);
+        // Susun SQL: dasar + filter yang dipakai + urutan.
+        StringBuilder sql = new StringBuilder(Sql.TRX_RIWAYAT_DASAR);
         if (dari != null) {
-            sql.append(" AND t.waktu >= ?");
+            sql.append(Sql.TRX_RIWAYAT_FILTER_DARI);
         }
         if (sampai != null) {
-            sql.append(" AND t.waktu < ?");
+            sql.append(Sql.TRX_RIWAYAT_FILTER_SAMPAI);
         }
         if (cari != null && !cari.isBlank()) {
-            sql.append(" AND (LOWER(t.no_struk) LIKE ? OR LOWER(t.kasir) LIKE ?)");
+            sql.append(Sql.TRX_RIWAYAT_FILTER_CARI);
         }
-        sql.append(" ORDER BY t.waktu DESC, t.id DESC");
+        sql.append(Sql.TRX_RIWAYAT_URUT);
 
         try (Connection c = Database.connect(); PreparedStatement ps = c.prepareStatement(sql.toString())) {
+            // Isi parameter sesuai filter yang tadi dipasang (urutan harus sama).
             int i = 1;
+            // rentang mencakup seluruh hari 'dari' sampai 'sampai' (batas atas +1 hari)
             if (dari != null) {
                 ps.setTimestamp(i++, Timestamp.valueOf(dari.atStartOfDay()));
             }
@@ -127,7 +139,7 @@ public class TransaksiDAO {
                 List<Transaksi> hasil = new ArrayList<>();
                 while (rs.next()) {
                     Transaksi t = map(rs);
-                    t.setJmlItem(rs.getInt("jml_item"));
+                    t.setJmlItem(rs.getInt("jml_item"));   // ringkasan dari subquery
                     t.setJmlQty(rs.getInt("jml_qty"));
                     hasil.add(t);
                 }
@@ -138,29 +150,23 @@ public class TransaksiDAO {
 
     /** Ambil satu transaksi lengkap dengan rincian itemnya (untuk cetak ulang struk). */
     public Transaksi detail(long id) throws SQLException {
-        String sql = """
-            SELECT id, no_struk, waktu, kasir, metode_bayar, subtotal, diskon,
-                   total, bayar, kembali
-            FROM transaksi WHERE id = ?
-            """;
+        String sql = Sql.TRX_DETAIL_BY_ID;
         try (Connection c = Database.connect(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    return null;
+                    return null;                 // id tidak ada
                 }
                 Transaksi t = map(rs);
-                t.setItems(itemDari(c, id));
+                t.setItems(itemDari(c, id));     // lengkapi dengan rincian barang
                 return t;
             }
         }
     }
 
+    /** Baca semua baris rincian (transaksi_detail) untuk satu transaksi. */
     private List<Transaksi.ItemStruk> itemDari(Connection c, long id) throws SQLException {
-        String sql = """
-            SELECT kode, nama, harga, qty, subtotal
-            FROM transaksi_detail WHERE transaksi_id = ? ORDER BY id
-            """;
+        String sql = Sql.TRX_ITEM_BY_ID;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -178,19 +184,23 @@ public class TransaksiDAO {
         }
     }
 
-    /** Nomor struk berikutnya: TRX-yyyyMMdd-0001 (reset tiap hari). */
+    /**
+     * Nomor struk berikutnya: TRX-yyyyMMdd-0001 (reset tiap hari).
+     * Dihitung dari jumlah transaksi hari itu + 1.
+     */
     public String nomorStrukBaru(LocalDateTime waktu) throws SQLException {
-        String prefix = "TRX-" + String.format("%tY%<tm%<td", waktu);
-        String sql = "SELECT COUNT(*) FROM transaksi WHERE no_struk LIKE ?";
+        String prefix = "TRX-" + String.format("%tY%<tm%<td", waktu);   // mis. TRX-20261215
+        String sql = Sql.TRX_HITUNG_NOMOR;
         try (Connection c = Database.connect(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, prefix + "-%");
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
-                return prefix + "-" + String.format("%04d", rs.getInt(1) + 1);
+                return prefix + "-" + String.format("%04d", rs.getInt(1) + 1);   // nomor urut 4 digit
             }
         }
     }
 
+    /** Ubah satu baris ResultSet transaksi menjadi objek Transaksi (pemetaan kolom). */
     private Transaksi map(ResultSet rs) throws SQLException {
         Transaksi t = new Transaksi();
         t.setId(rs.getLong("id"));

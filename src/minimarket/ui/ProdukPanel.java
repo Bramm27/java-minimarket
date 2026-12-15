@@ -19,16 +19,27 @@ import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableModel;
 
 import minimarket.dao.ProdukDAO;
+import minimarket.db.Sql;
 import minimarket.model.Produk;
+import minimarket.report.Laporan;
 import minimarket.util.Rupiah;
 
-/** Panel daftar produk + stok (data master dari dataset). */
+/**
+ * Panel data master produk: daftar + pencarian + <b>CRUD</b> (tambah, ubah,
+ * hapus) + cetak laporan stok.
+ *
+ * Tabel bersifat read-only (tidak bisa diedit langsung di sel); perubahan
+ * dilakukan lewat dialog {@link ProdukDialog} agar validasi terkumpul di satu
+ * tempat. Kode produk tidak bisa diubah setelah tersimpan karena dipakai
+ * sebagai kunci utama.
+ */
 public class ProdukPanel extends JPanel {
 
     private final ProdukDAO dao = new ProdukDAO();
-    private final JTextField cariField = new JTextField();
-    private final JLabel lblInfo = Theme.label("", Theme.SUBJUDUL, Theme.HIJAU_TUA);
+    private final JTextField cariField = new JTextField();                          // kata kunci
+    private final JLabel lblInfo = Theme.label("", Theme.SUBJUDUL, Theme.HIJAU_TUA); // ringkasan bawah
 
+    /** Model tabel produk; sel tidak boleh diedit (ubah lewat dialog). */
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[]{"Kode", "Nama Barang", "Kategori", "Satuan", "Harga Beli", "Harga Jual", "Stok"}, 0) {
         @Override
@@ -38,11 +49,16 @@ public class ProdukPanel extends JPanel {
     };
     private final JTable tabel = new JTable(model);
 
+    /** Hasil query terakhir; dipakai memetakan baris tabel ke objek Produk. */
+    private List<Produk> data = List.of();
+
+    /** Rakit panel (baris cari di atas, tabel di tengah, ringkasan di bawah) lalu muat data. */
     public ProdukPanel() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setBackground(Theme.ABU_MUDA);
 
+        // Baris atas: kolom cari + tombol Cari & Muat Ulang.
         JPanel atas = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         atas.setBackground(Color.WHITE);
         atas.setBorder(BorderFactory.createCompoundBorder(Theme.garis(),
@@ -56,13 +72,30 @@ public class ProdukPanel extends JPanel {
         atas.add(btnCari);
         JButton btnMuat = Theme.tombolBiasa("Muat Ulang");
         btnMuat.addActionListener(e -> {
-            cariField.setText("");
+            cariField.setText("");       // reset filter -> tampil semua
             muat();
         });
         atas.add(btnMuat);
-        cariField.addActionListener(e -> muat());
-        add(atas, BorderLayout.NORTH);
+        cariField.addActionListener(e -> muat());   // Enter = cari
 
+        // Tombol CRUD data master.
+        JButton btnTambah = Theme.tombolUtama("+ Tambah");
+        btnTambah.addActionListener(e -> tambahProduk());
+        atas.add(btnTambah);
+        JButton btnUbah = Theme.tombolBiasa("Ubah");
+        btnUbah.addActionListener(e -> ubahProduk());
+        atas.add(btnUbah);
+        JButton btnHapus = Theme.tombolBiasa("Hapus");
+        btnHapus.addActionListener(e -> hapusProduk());
+        atas.add(btnHapus);
+
+        // Cetak laporan stok (PDF, JasperReports).
+        JButton btnLaporan = Theme.tombolUtama("Cetak Laporan Stok");
+        btnLaporan.addActionListener(e -> cetakLaporan());
+        atas.add(btnLaporan);
+
+        add(atas, BorderLayout.NORTH);
+        // Tabel produk + lebar kolom.
         tabel.setRowHeight(26);
         tabel.getTableHeader().setBackground(Theme.HIJAU);
         tabel.getTableHeader().setForeground(Color.WHITE);
@@ -70,10 +103,20 @@ public class ProdukPanel extends JPanel {
         for (int i = 0; i < lebar.length; i++) {
             tabel.getColumnModel().getColumn(i).setPreferredWidth(lebar[i]);
         }
+        // Klik 2x satu baris = buka form ubah.
+        tabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    ubahProduk();
+                }
+            }
+        });
         JScrollPane sp = new JScrollPane(tabel);
         sp.setBorder(Theme.garis());
         add(sp, BorderLayout.CENTER);
 
+        // Baris bawah: ringkasan jumlah produk + catatan stok.
         JPanel bawah = new JPanel(new BorderLayout());
         bawah.setBackground(Theme.ABU_MUDA);
         bawah.add(lblInfo, BorderLayout.WEST);
@@ -81,13 +124,18 @@ public class ProdukPanel extends JPanel {
                 Theme.BODY, new Color(0x5A6B60)), BorderLayout.EAST);
         add(bawah, BorderLayout.SOUTH);
 
-        muat();
+        muat();      // isi tabel saat panel pertama dibuka
     }
 
+    /**
+     * Muat data produk ke tabel. Kalau kolom cari diisi, tampilkan hasil
+     * pencarian nama (maks 500); kalau kosong, tampilkan semua produk.
+     * Sekaligus menghitung total stok untuk ringkasan di bawah.
+     */
     private void muat() {
         try {
             String kata = cariField.getText().strip();
-            List<Produk> data = kata.isEmpty() ? dao.semua() : dao.cariNama(kata, 500);
+            data = kata.isEmpty() ? dao.semua() : dao.cariNama(kata, 500);
             model.setRowCount(0);
             int totalStok = 0;
             for (Produk p : data) {
@@ -98,8 +146,142 @@ public class ProdukPanel extends JPanel {
             }
             lblInfo.setText(data.size() + " produk   |   total stok " + Rupiah.angka(totalStok) + " pcs");
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Gagal memuat produk: " + ex.getMessage(),
-                    "Kesalahan", JOptionPane.ERROR_MESSAGE);
+            gagalMuat(ex);
         }
+    }
+
+    /** Penanganan eror untuk muat(). */
+    private void gagalMuat(SQLException ex) {
+        JOptionPane.showMessageDialog(this, "Gagal memuat produk: " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
+     * Buka form tambah produk. Kalau disimpan, produk dikirim ke database lalu
+     * tabel dimuat ulang dan baris baru disorot.
+     */
+    private void tambahProduk() {
+        ProdukDialog dlg = new ProdukDialog(jendela(), null);
+        dlg.setVisible(true);
+        Produk baru = dlg.hasil();
+        if (baru == null) {
+            return;                       // dibatalkan / validasi gagal
+        }
+        try {
+            dao.tambah(baru);
+            muat();
+            lblInfo.setText("Produk " + baru.kode() + " ditambahkan. " + lblInfo.getText());
+        } catch (SQLException ex) {
+            gagalTambah(baru, ex);
+        }
+    }
+
+    /** Penanganan eror untuk tambahProduk(). */
+    private void gagalTambah(Produk p, SQLException ex) {
+        JOptionPane.showMessageDialog(this,
+                "Gagal menambah produk " + p.kode() + ": " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Buka form ubah untuk baris terpilih, simpan perubahan, lalu muat ulang. */
+    private void ubahProduk() {
+        Produk p = produkTerpilih();
+        if (p == null) {
+            info("Pilih dulu satu produk di tabel.");
+            return;
+        }
+        ProdukDialog dlg = new ProdukDialog(jendela(), p);
+        dlg.setVisible(true);
+        Produk hasil = dlg.hasil();
+        if (hasil == null) {
+            return;
+        }
+        try {
+            if (!dao.ubah(hasil)) {
+                info("Produk " + p.kode() + " sudah tidak ada di database.");
+            }
+            muat();
+            lblInfo.setText("Produk " + hasil.kode() + " diperbarui. " + lblInfo.getText());
+        } catch (SQLException ex) {
+            gagalUbah(hasil, ex);
+        }
+    }
+
+    /** Penanganan eror untuk ubahProduk(). */
+    private void gagalUbah(Produk p, SQLException ex) {
+        JOptionPane.showMessageDialog(this,
+                "Gagal mengubah produk " + p.kode() + ": " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Hapus produk terpilih setelah konfirmasi, lalu muat ulang tabel. */
+    private void hapusProduk() {
+        Produk p = produkTerpilih();
+        if (p == null) {
+            info("Pilih dulu satu produk yang mau dihapus.");
+            return;
+        }
+        int jawab = JOptionPane.showConfirmDialog(this,
+                "Hapus produk " + p.kode() + " - " + p.nama() + "?\n\n"
+                + "Riwayat penjualan lama tidak ikut terhapus (struk menyimpan salinan nama & harga).",
+                "Konfirmasi Hapus", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (jawab != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            if (dao.hapus(p.kode())) {
+                muat();
+                lblInfo.setText("Produk " + p.kode() + " dihapus. " + lblInfo.getText());
+            } else {
+                info("Produk " + p.kode() + " sudah tidak ada di database.");
+            }
+        } catch (SQLException ex) {
+            gagalHapus(p, ex);
+        }
+    }
+
+    /** Penanganan eror untuk hapusProduk(). */
+    private void gagalHapus(Produk p, SQLException ex) {
+        JOptionPane.showMessageDialog(this,
+                "Gagal menghapus produk " + p.kode() + ": " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Produk pada baris yang sedang dipilih; null kalau tidak ada pilihan. */
+    private Produk produkTerpilih() {
+        int row = tabel.getSelectedRow();
+        if (row < 0 || row >= data.size()) {
+            return null;
+        }
+        return data.get(row);
+    }
+
+    /** Ambil Frame induk untuk penempatan dialog; null kalau tidak ada. */
+    private java.awt.Frame jendela() {
+        return javax.swing.SwingUtilities.getWindowAncestor(this) instanceof java.awt.Frame f ? f : null;
+    }
+
+    /** Tampilkan pesan informasi singkat. */
+    private void info(String pesan) {
+        JOptionPane.showMessageDialog(this, pesan, "Informasi", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** Cetak laporan stok seluruh produk (PDF, JasperReports). */
+    private void cetakLaporan() {
+        try {
+            java.nio.file.Path pdf = Laporan.cetakStok();
+            JOptionPane.showMessageDialog(this, "Laporan stok PDF dibuat:\n" + pdf,
+                    "Laporan Stok", JOptionPane.INFORMATION_MESSAGE);
+        } catch (Exception ex) {
+            gagalLaporan(ex);
+        }
+    }
+
+    /** Penanganan eror untuk cetakLaporan(). */
+    private void gagalLaporan(Exception ex) {
+        JOptionPane.showMessageDialog(this,
+                "Gagal membuat laporan stok: " + Sql.pesanRamah(ex)
+                + "\n\nPastikan template laporan/*.jrxml ada.",
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
     }
 }

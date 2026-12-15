@@ -9,7 +9,10 @@ public final class Hitung {
     private Hitung() {
     }
 
-    /** Diskon member 5%, dibulatkan ke bawah supaya tidak pernah melebihi 5%. */
+    /**
+     * Diskon member: 5% dari subtotal, dibulatkan ke bawah (pembagian int),
+     * supaya nilai diskon tidak pernah melebihi 5%. Subtotal <= 0 -> tanpa diskon.
+     */
     public static int diskonMember(int subtotal) {
         return subtotal <= 0 ? 0 : subtotal * 5 / 100;
     }

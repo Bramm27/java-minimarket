@@ -35,6 +35,7 @@ import javax.swing.table.DefaultTableModel;
 
 import minimarket.dao.ProdukDAO;
 import minimarket.dao.TransaksiDAO;
+import minimarket.db.Sql;
 import minimarket.model.ItemKeranjang;
 import minimarket.model.Produk;
 import minimarket.model.Transaksi;
@@ -42,16 +43,24 @@ import minimarket.util.Hitung;
 import minimarket.util.Rupiah;
 import minimarket.util.Struk;
 
-/** Panel kasir: input barang, keranjang, pembayaran, dan cetak struk. */
+/**
+ * Panel kasir: input barang, keranjang, pembayaran, dan cetak struk.
+ *
+ * Tata letak: bagian atas = form input barang, tengah = keranjang (kiri) dan
+ * ringkasan pembayaran (kanan), bawah = baris status.
+ */
 public class KasirPanel extends JPanel {
 
+    // Akses data ke database.
     private final ProdukDAO produkDAO = new ProdukDAO();
     private final TransaksiDAO transaksiDAO = new TransaksiDAO();
 
-    private final JTextField kodeField = new JTextField();
-    private final JSpinner qtySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1));
-    private final JTextField kasirField = new JTextField("Siti");
+    // ------- Komponen input -------
+    private final JTextField kodeField = new JTextField();                       // kode/barcode
+    private final JSpinner qtySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1)); // qty 1..99
+    private final JTextField kasirField = new JTextField("Siti");                // nama kasir
 
+    /** Model tabel keranjang; sel tidak boleh diedit langsung. */
     private final DefaultTableModel modelKeranjang = new DefaultTableModel(
             new Object[]{"Kode", "Nama Barang", "Harga", "Qty", "Subtotal"}, 0) {
         @Override
@@ -60,18 +69,23 @@ public class KasirPanel extends JPanel {
         }
     };
     private final JTable tabelKeranjang = new JTable(modelKeranjang);
+
+    /** Isi keranjang belanja saat ini (sumber kebenaran, bukan tabelnya). */
     private final List<ItemKeranjang> keranjang = new ArrayList<>();
 
+    // ------- Label ringkasan & status -------
     private final JLabel lblSubtotal = Theme.label("Rp 0", Theme.BODY, Theme.TEKS);
     private final JLabel lblDiskon = Theme.label("Rp 0", Theme.BODY, Theme.MERAH);
     private final JLabel lblTotal = Theme.label("Rp 0", Theme.TOTAL, Theme.HIJAU_TUA);
     private final JLabel lblKembali = Theme.label("Rp 0", Theme.SUBJUDUL, Theme.TEKS);
     private final JLabel lblStatus = Theme.label("Siap menerima transaksi.", Theme.BODY, Theme.HIJAU_TUA);
 
+    // ------- Komponen pembayaran -------
     private final JCheckBox chkMember = new JCheckBox("Member (diskon 5%)");
     private final JComboBox<String> metode = new JComboBox<>(new String[]{"TUNAI", "QRIS", "DEBIT"});
     private final JTextField bayarField = new JTextField();
 
+    /** Rakit panel, pasang listener, dan atur aksi Enter/tombol. */
     public KasirPanel() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -81,12 +95,13 @@ public class KasirPanel extends JPanel {
         add(buatTengah(), BorderLayout.CENTER);
         add(lblStatus, BorderLayout.SOUTH);
 
-        kodeField.addActionListener(e -> tambahDariInput());
-        chkMember.addActionListener(e -> hitungTotal());
-        metode.addActionListener(e -> hitungTotal());
-        bayarField.addActionListener(e -> bayar());
+        kodeField.addActionListener(e -> tambahDariInput());  // Enter di kolom kode = tambah
+        chkMember.addActionListener(e -> hitungTotal());       // centang member -> hitung ulang
+        metode.addActionListener(e -> hitungTotal());          // ganti metode bayar -> hitung ulang
+        bayarField.addActionListener(e -> bayar());            // Enter di kolom bayar = proses bayar
     }
 
+    /** Bangun bagian atas: kode, qty, tombol Tambah/Cari, dan nama kasir. */
     private JPanel buatPanelInput() {
         JPanel p = new JPanel(new BorderLayout(8, 6));
         p.setBackground(Color.WHITE);
@@ -122,7 +137,9 @@ public class KasirPanel extends JPanel {
         return p;
     }
 
+    /** Bangun bagian tengah: keranjang (kiri) + ringkasan bayar (kanan), dipisah split. */
     private JSplitPane buatTengah() {
+        // Tabel keranjang.
         tabelKeranjang.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabelKeranjang.setRowHeight(26);
         tabelKeranjang.getTableHeader().setBackground(Theme.HIJAU);
@@ -135,6 +152,7 @@ public class KasirPanel extends JPanel {
         kiri.add(Theme.label("Keranjang Belanja", Theme.SUBJUDUL, Theme.HIJAU_TUA), BorderLayout.NORTH);
         kiri.add(spKeranjang, BorderLayout.CENTER);
 
+        // Tombol aksi di bawah keranjang: +/- qty, hapus 1 item, kosongkan semua.
         JPanel aksi = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         aksi.setBackground(Theme.ABU_MUDA);
         JButton plus = Theme.tombolBiasa("+1");
@@ -145,6 +163,7 @@ public class KasirPanel extends JPanel {
         minus.addActionListener(e -> ubahQty(-1));
         hapus.addActionListener(e -> hapusItem());
         kosong.addActionListener(e -> {
+            // kosongkan keranjang, tapi konfirmasi dulu kalau ada isinya
             if (!keranjang.isEmpty() && JOptionPane.showConfirmDialog(this,
                     "Kosongkan keranjang?", "Konfirmasi",
                     JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
@@ -159,12 +178,13 @@ public class KasirPanel extends JPanel {
         kiri.add(aksi, BorderLayout.SOUTH);
 
         JSplitPane sp = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, kiri, buatPanelBayar());
-        sp.setResizeWeight(0.62);
+        sp.setResizeWeight(0.62);       // porsi awal keranjang ~62%
         sp.setBorder(null);
         sp.setDividerSize(8);
         return sp;
     }
 
+    /** Bangun panel kanan: ringkasan (subtotal/diskon/total), metode, uang, tombol bayar. */
     private JPanel buatPanelBayar() {
         JPanel p = new JPanel(new BorderLayout(0, 8));
         p.setBackground(Color.WHITE);
@@ -192,6 +212,7 @@ public class KasirPanel extends JPanel {
         bayarField.setHorizontalAlignment(SwingConstants.RIGHT);
         isi.add(bayarField);
 
+        // Tombol cepat mengisi uang bayar.
         JPanel cepat = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         cepat.setBackground(Color.WHITE);
         JButton pas = Theme.tombolBiasa("Uang pas");
@@ -216,7 +237,11 @@ public class KasirPanel extends JPanel {
         return p;
     }
 
-    /** Bungkus ringkasan; scrollbar hanya dipasang kalau isinya memang tidak muat. */
+    /**
+     * Bungkus ringkasan dengan JScrollPane; scrollbar hanya dimunculkan kalau
+     * isinya benar-benar tidak muat (menghindari scrollbar yang "kedip" saat
+     * jendela diubah ukurannya).
+     */
     private JScrollPane buatGulirRingkas(JPanel isi) {
         JScrollPane sp = new JScrollPane(isi,
                 JScrollPane.VERTICAL_SCROLLBAR_NEVER,
@@ -225,6 +250,7 @@ public class KasirPanel extends JPanel {
         sp.getViewport().setBackground(Color.WHITE);
         sp.getVerticalScrollBar().setUnitIncrement(16);
 
+        // Cek berkala: bandingkan tinggi isi vs tinggi viewport.
         Runnable sesuaikan = () -> {
             int butuh = isi.getPreferredSize().height;
             int ada = sp.getViewport().getExtentSize().height;
@@ -248,6 +274,7 @@ public class KasirPanel extends JPanel {
         return sp;
     }
 
+    /** Satu baris "label kiri - nilai kanan" untuk ringkasan pembayaran. */
     private JPanel barisRingkas(String label, JLabel nilai) {
         JPanel b = new JPanel(new BorderLayout());
         b.setBackground(Color.WHITE);
@@ -259,6 +286,11 @@ public class KasirPanel extends JPanel {
 
     // ---------- aksi ----------
 
+    /**
+     * Ambil produk dari kolom kode lalu tambahkan ke keranjang.
+     * Kalau kode tidak persis cocok, cari berdasarkan nama; kalau hasilnya
+     * banyak, tampilkan dialog pilih produk dulu.
+     */
     private void tambahDariInput() {
         String kunci = kodeField.getText().strip();
         if (kunci.isEmpty()) {
@@ -268,6 +300,7 @@ public class KasirPanel extends JPanel {
         try {
             Produk p = produkDAO.cariKode(kunci);
             if (p == null) {
+                // bukan kode persis -> coba cari nama
                 List<Produk> hasil = produkDAO.cariNama(kunci, 40);
                 if (hasil.isEmpty()) {
                     info("Produk '" + kunci + "' tidak ditemukan.");
@@ -276,21 +309,27 @@ public class KasirPanel extends JPanel {
                 if (hasil.size() == 1) {
                     p = hasil.get(0);
                 } else {
-                    p = pilihDariDaftar(hasil, kunci);
+                    p = pilihDariDaftar(hasil, kunci);  // pilih manual dari dialog
                     if (p == null) {
                         return;
                     }
                 }
             }
             tambah(p, qty);
-            kodeField.setText("");
+            kodeField.setText("");          // reset input untuk barang berikutnya
             qtySpinner.setValue(1);
             kodeField.requestFocusInWindow();
         } catch (SQLException ex) {
-            error("Gagal membaca produk: " + ex.getMessage());
+            gagalBacaProduk(ex);
         }
     }
 
+    /** Penanganan eror untuk tambahDariInput(). */
+    private void gagalBacaProduk(SQLException ex) {
+        error("Gagal membaca produk: " + Sql.pesanRamah(ex));
+    }
+
+    /** Minta kata kunci lalu tambahkan produk terpilih dari hasil pencarian nama. */
     private void cariNama() {
         String kata = JOptionPane.showInputDialog(this, "Kata kunci nama barang:", "Cari Barang",
                 JOptionPane.PLAIN_MESSAGE);
@@ -308,11 +347,18 @@ public class KasirPanel extends JPanel {
                 tambah(p, (Integer) qtySpinner.getValue());
             }
         } catch (SQLException ex) {
-            error("Gagal mencari produk: " + ex.getMessage());
+            gagalCariProduk(ex);
         }
     }
 
+    /** Penanganan eror untuk cariNama(). */
+    private void gagalCariProduk(SQLException ex) {
+        error("Gagal mencari produk: " + Sql.pesanRamah(ex));
+    }
+
+    /** Tambahkan produk ke keranjang (gabung kalau kode sama); cek stok dulu. */
     private void tambah(Produk p, int qty) {
+        // Cari apakah produk ini sudah ada di keranjang.
         ItemKeranjang ada = null;
         for (ItemKeranjang it : keranjang) {
             if (it.kode().equals(p.kode())) {
@@ -334,6 +380,7 @@ public class KasirPanel extends JPanel {
         lblStatus.setText("Ditambahkan: " + p.nama() + " x" + qty);
     }
 
+    /** Ubah qty item terpilih (+1/-1); qty 0 -> item dihapus; cek batas stok. */
     private void ubahQty(int delta) {
         int row = tabelKeranjang.getSelectedRow();
         if (row < 0) {
@@ -343,7 +390,7 @@ public class KasirPanel extends JPanel {
         ItemKeranjang it = keranjang.get(row);
         int baru = it.qty() + delta;
         if (baru < 1) {
-            hapusItem();
+            hapusItem();                     // qty jadi 0 -> buang baris
             return;
         }
         if (baru > it.produk().stok()) {
@@ -352,9 +399,10 @@ public class KasirPanel extends JPanel {
         }
         it.setQty(baru);
         refresh();
-        tabelKeranjang.setRowSelectionInterval(row, row);
+        tabelKeranjang.setRowSelectionInterval(row, row);   // pertahankan pilihan
     }
 
+    /** Hapus item terpilih dari keranjang. */
     private void hapusItem() {
         int row = tabelKeranjang.getSelectedRow();
         if (row < 0) {
@@ -364,6 +412,7 @@ public class KasirPanel extends JPanel {
         refresh();
     }
 
+    /** Jumlah seluruh harga item di keranjang (sebelum diskon). */
     private int subtotal() {
         int s = 0;
         for (ItemKeranjang it : keranjang) {
@@ -372,14 +421,17 @@ public class KasirPanel extends JPanel {
         return s;
     }
 
+    /** Diskon yang berlaku: 5% kalau member dicentang, kalau tidak 0. */
     private int diskon() {
         return chkMember.isSelected() ? Hitung.diskonMember(subtotal()) : 0;
     }
 
+    /** Total yang harus dibayar = subtotal - diskon. */
     private int total() {
         return subtotal() - diskon();
     }
 
+    /** Perbarui tampilan angka (subtotal, diskon, total, kembalian). */
     private void hitungTotal() {
         lblSubtotal.setText(Rupiah.rp(subtotal()));
         lblDiskon.setText("-" + Rupiah.rp(diskon()));
@@ -387,12 +439,14 @@ public class KasirPanel extends JPanel {
         int bayar = Rupiah.parse(bayarField.getText());
         int kembali = bayar - total();
         lblKembali.setText(Rupiah.rp(Math.max(0, kembali)));
-        lblKembali.setForeground(kembali < 0 ? Theme.MERAH : Theme.TEKS);
+        lblKembali.setForeground(kembali < 0 ? Theme.MERAH : Theme.TEKS);  // merah kalau kurang
+        // QRIS/DEBIT dianggap uang pas.
         if ("QRIS".equals(metode.getSelectedItem()) || "DEBIT".equals(metode.getSelectedItem())) {
             bayarField.setText(String.valueOf(total()));
         }
     }
 
+    /** Muat ulang tabel keranjang dari daftar `keranjang`, lalu hitung ulang total. */
     private void refresh() {
         modelKeranjang.setRowCount(0);
         for (ItemKeranjang it : keranjang) {
@@ -403,6 +457,10 @@ public class KasirPanel extends JPanel {
         hitungTotal();
     }
 
+    /**
+     * Proses pembayaran: validasi keranjang & uang, susun objek transaksi,
+     * simpan ke database, tampilkan dialog struk, lalu reset form.
+     */
     private void bayar() {
         if (keranjang.isEmpty()) {
             info("Keranjang masih kosong.");
@@ -411,12 +469,13 @@ public class KasirPanel extends JPanel {
         int total = total();
         int bayar = "TUNAI".equals(metode.getSelectedItem())
                 ? Rupiah.parse(bayarField.getText())
-                : total;
+                : total;                          // non-tunai dianggap pas
         if ("TUNAI".equals(metode.getSelectedItem()) && bayar < total) {
             info("Uang diterima kurang dari total. Kurang " + Rupiah.rp(total - bayar) + ".");
             return;
         }
         try {
+            // Susun data transaksi.
             LocalDateTime sekarang = LocalDateTime.now();
             Transaksi t = new Transaksi();
             t.setNoStruk(transaksiDAO.nomorStrukBaru(sekarang));
@@ -429,6 +488,7 @@ public class KasirPanel extends JPanel {
             t.setBayar(bayar);
             t.setKembali(bayar - total);
 
+            // Salin item keranjang jadi rincian struk.
             List<Transaksi.ItemStruk> itemStruk = new ArrayList<>();
             for (ItemKeranjang it : keranjang) {
                 itemStruk.add(new Transaksi.ItemStruk(
@@ -436,22 +496,33 @@ public class KasirPanel extends JPanel {
             }
             t.setItems(itemStruk);
 
-            transaksiDAO.simpan(t, keranjang);
+            transaksiDAO.simpan(t, keranjang);    // simpan + potong stok (atomik)
 
+            // Tampilkan struk untuk disimpan/dicetak.
             String teks = Struk.susun(t);
             new StrukDialog(javax.swing.SwingUtilities.getWindowAncestor(this) instanceof java.awt.Frame f
                     ? f : null, t, teks).setVisible(true);
 
+            // Reset form setelah transaksi berhasil.
             keranjang.clear();
             chkMember.setSelected(false);
             bayarField.setText("");
             refresh();
             lblStatus.setText("Transaksi " + t.noStruk() + " tersimpan. Total " + Rupiah.rp(total) + ".");
         } catch (SQLException ex) {
-            error("Gagal menyimpan transaksi: " + ex.getMessage());
+            gagalSimpanTransaksi(ex);
         }
     }
 
+    /** Penanganan eror untuk bayar(). */
+    private void gagalSimpanTransaksi(SQLException ex) {
+        error("Gagal menyimpan transaksi: " + Sql.pesanRamah(ex));
+    }
+
+    /**
+     * Dialog pilih produk dari hasil pencarian nama (kode, nama, kategori,
+     * harga, stok). Pilih lewat tombol atau klik 2x. Null kalau dibatalkan.
+     */
     private Produk pilihDariDaftar(List<Produk> daftar, String kata) {
         DefaultTableModel m = new DefaultTableModel(
                 new Object[]{"Kode", "Nama", "Kategori", "Harga", "Stok"}, 0) {
@@ -472,6 +543,7 @@ public class KasirPanel extends JPanel {
         dlg.getRootPane().setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         dlg.add(new JScrollPane(tabel), BorderLayout.CENTER);
 
+        // Pilihan disimpan di array 1 elemen supaya bisa diubah dari lambda.
         final Produk[] pilihan = new Produk[1];
         JButton pilih = Theme.tombolUtama("Pilih");
         JButton batal = Theme.tombolBiasa("Batal");
@@ -486,11 +558,11 @@ public class KasirPanel extends JPanel {
             }
         };
         pilih.addActionListener(e -> ambil.run());
-        batal.addActionListener(e -> dlg.dispose());
+        batal.addActionListener(e -> dlg.dispose());     // batal -> pilihan tetap null
         tabel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
+                if (e.getClickCount() == 2) {            // klik 2x = pilih
                     ambil.run();
                 }
             }
@@ -505,10 +577,12 @@ public class KasirPanel extends JPanel {
         return pilihan[0];
     }
 
+    /** Tampilkan pesan informasi ke kasir. */
     private void info(String pesan) {
         JOptionPane.showMessageDialog(this, pesan, "Informasi", JOptionPane.INFORMATION_MESSAGE);
     }
 
+    /** Tampilkan pesan kesalahan ke kasir. */
     private void error(String pesan) {
         JOptionPane.showMessageDialog(this, pesan, "Kesalahan", JOptionPane.ERROR_MESSAGE);
     }

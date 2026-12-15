@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Template laporan stok produk untuk JasperReports.
+  Tanpa parameter; sumber data java.sql.Connection (query di bawah).
+  Menampilkan daftar produk + nilai stok (harga beli x stok).
+-->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+    name="laporan-stok" language="java" pageWidth="595" pageHeight="842"
+    columnWidth="535" leftMargin="30" rightMargin="30" topMargin="28" bottomMargin="28">
+
+    <queryString><![CDATA[
+        SELECT kode, nama, kategori, satuan, harga_beli, harga_jual, stok
+        FROM produk
+        ORDER BY kategori, nama
+    ]]></queryString>
+
+    <field name="kode" class="java.lang.String"/>
+    <field name="nama" class="java.lang.String"/>
+    <field name="kategori" class="java.lang.String"/>
+    <field name="satuan" class="java.lang.String"/>
+    <field name="harga_beli" class="java.lang.Integer"/>
+    <field name="harga_jual" class="java.lang.Integer"/>
+    <field name="stok" class="java.lang.Integer"/>
+
+    <variable name="total_nilai_beli" class="java.lang.Long" calculation="Sum"
+              resetType="Report">
+        <variableExpression><![CDATA[$F{harga_beli} * $F{stok}]]></variableExpression>
+        <initialValueExpression><![CDATA[0L]]></initialValueExpression>
+    </variable>
+    <variable name="total_nilai_jual" class="java.lang.Long" calculation="Sum"
+              resetType="Report">
+        <variableExpression><![CDATA[$F{harga_jual} * $F{stok}]]></variableExpression>
+        <initialValueExpression><![CDATA[0L]]></initialValueExpression>
+    </variable>
+    <variable name="total_stok" class="java.lang.Integer" calculation="Sum" resetType="Report">
+        <variableExpression><![CDATA[$F{stok}]]></variableExpression>
+        <initialValueExpression><![CDATA[0]]></initialValueExpression>
+    </variable>
+
+    <title>
+        <band height="70">
+            <staticText>
+                <reportElement x="0" y="0" width="535" height="24"/>
+                <textElement textAlignment="Center"><font size="16" isBold="true"/></textElement>
+                <text><![CDATA[TOKO KITA MINIMARKET]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="0" y="24" width="535" height="16"/>
+                <textElement textAlignment="Center"><font size="9"/></textElement>
+                <text><![CDATA[Jl. Merdeka No. 17, Jakarta Pusat  -  Telp. 021-555-0177]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="0" y="44" width="535" height="18"/>
+                <textElement textAlignment="Center"><font size="12" isBold="true"/></textElement>
+                <text><![CDATA[LAPORAN STOK PRODUK]]></text>
+            </staticText>
+        </band>
+    </title>
+
+    <pageHeader>
+        <band height="6"/>
+    </pageHeader>
+
+    <columnHeader>
+        <band height="22">
+            <staticText>
+                <reportElement x="0" y="0" width="80" height="18"/>
+                <textElement><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Kode]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="80" y="0" width="185" height="18"/>
+                <textElement><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Nama Barang]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="265" y="0" width="80" height="18"/>
+                <textElement><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Kategori]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="345" y="0" width="70" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Harga Jual]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="415" y="0" width="50" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Stok]]></text>
+            </staticText>
+            <staticText>
+                <reportElement x="465" y="0" width="70" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Nilai Jual]]></text>
+            </staticText>
+            <line>
+                <reportElement x="0" y="19" width="535" height="1" forecolor="#333333"/>
+            </line>
+        </band>
+    </columnHeader>
+
+    <detail>
+        <band height="16">
+            <textField>
+                <reportElement x="0" y="0" width="80" height="15"/>
+                <textElement><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{kode}]]></textFieldExpression>
+            </textField>
+            <textField textAdjust="StretchHeight">
+                <reportElement x="80" y="0" width="185" height="15"/>
+                <textElement><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{nama}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="265" y="0" width="80" height="15"/>
+                <textElement><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{kategori}]]></textFieldExpression>
+            </textField>
+            <textField pattern="#,##0">
+                <reportElement x="345" y="0" width="70" height="15"/>
+                <textElement textAlignment="Right"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{harga_jual}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="415" y="0" width="50" height="15"/>
+                <textElement textAlignment="Right"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{stok}]]></textFieldExpression>
+            </textField>
+            <textField pattern="#,##0">
+                <reportElement x="465" y="0" width="70" height="15"/>
+                <textElement textAlignment="Right"><font size="9"/></textElement>
+                <textFieldExpression><![CDATA[$F{harga_jual} * $F{stok}]]></textFieldExpression>
+            </textField>
+        </band>
+    </detail>
+
+    <pageFooter>
+        <band height="24">
+            <line>
+                <reportElement x="0" y="0" width="535" height="1" forecolor="#999999"/>
+            </line>
+            <textField pattern="dd/MM/yyyy HH:mm">
+                <reportElement x="0" y="4" width="300" height="14"/>
+                <textElement><font size="8"/></textElement>
+                <textFieldExpression><![CDATA["Dicetak: " + new java.util.Date()]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="435" y="4" width="100" height="14"/>
+                <textElement textAlignment="Right"><font size="8"/></textElement>
+                <textFieldExpression><![CDATA["Halaman " + $V{PAGE_NUMBER}]]></textFieldExpression>
+            </textField>
+        </band>
+    </pageFooter>
+
+    <summary>
+        <band height="70">
+            <line>
+                <reportElement x="0" y="0" width="535" height="1" forecolor="#333333"/>
+            </line>
+            <staticText>
+                <reportElement x="200" y="8" width="150" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[Total stok (pcs)]]></text>
+            </staticText>
+            <textField>
+                <reportElement x="415" y="8" width="120" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$V{total_stok}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement x="160" y="28" width="190" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[TOTAL NILAI STOK (harga beli)]]></text>
+            </staticText>
+            <textField pattern="#,##0">
+                <reportElement x="350" y="28" width="185" height="18"/>
+                <textElement textAlignment="Right"><font size="11" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$V{total_nilai_beli}]]></textFieldExpression>
+            </textField>
+            <staticText>
+                <reportElement x="160" y="46" width="190" height="18"/>
+                <textElement textAlignment="Right"><font size="10" isBold="true"/></textElement>
+                <text><![CDATA[TOTAL NILAI STOK (harga jual)]]></text>
+            </staticText>
+            <textField pattern="#,##0">
+                <reportElement x="350" y="46" width="185" height="18"/>
+                <textElement textAlignment="Right"><font size="11" isBold="true"/></textElement>
+                <textFieldExpression><![CDATA[$V{total_nilai_jual}]]></textFieldExpression>
+            </textField>
+        </band>
+    </summary>
+</jasperReport>

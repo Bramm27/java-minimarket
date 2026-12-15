@@ -11,13 +11,24 @@ import java.util.Locale;
 
 /**
  * Menyimpan teks struk menjadi berkas PDF (teks monospasi Courier).
- * Ditulis langsung sebagai byte PDF supaya tidak butuh pustaka tambahan.
+ *
+ * PDF ditulis langsung byte per byte (format PDF 1.4) supaya tidak butuh
+ * pustaka eksternal. Halaman berukuran lebar struk thermal; tingginya mengikuti
+ * jumlah baris teks.
+ *
+ * Struktur objek PDF yang dibuat (dalam kurung siku = nomor objek):
+ *   [1] Catalog -> halaman utama
+ *   [2] Pages   -> daftar halaman (di sini cuma 1 halaman)
+ *   [3] Page    -> ukuran halaman + isi (Contents) + font (F1)
+ *   [4] Contents-> perintah gambar teks (BT ... Tj ... ET)
+ *   [5] Font    -> Courier standar
+ *   xref + trailer menutup berkas.
  */
 public final class StrukPdf {
 
-    private static final float UKURAN = 8.5f;
-    private static final float LEADING = 10f;
-    private static final float MARGIN = 12f;
+    private static final float UKURAN = 8.5f;    // ukuran font (pt)
+    private static final float LEADING = 10f;    // jarak antar baris (pt)
+    private static final float MARGIN = 12f;     // tepi kiri/atas/bawah (pt)
 
     private StrukPdf() {
     }
@@ -25,21 +36,25 @@ public final class StrukPdf {
     /** Simpan struk ke struk/&lt;noStruk&gt;.pdf dan kembalikan path-nya. */
     public static Path simpan(String noStruk, String teks) throws IOException {
         Path dir = Path.of("struk");
-        Files.createDirectories(dir);
+        Files.createDirectories(dir);           // buat folder struk/ kalau belum ada
         Path file = dir.resolve(noStruk + ".pdf");
         Files.write(file, buat(teks));
         return file.toAbsolutePath();
     }
 
+    /** Rakit seluruh byte berkas PDF dari teks struk. */
     static byte[] buat(String teks) {
+        // 1) Pecah teks jadi baris; buang baris kosong di akhir.
         List<String> baris = new ArrayList<>(List.of((teks == null ? "" : teks).split("\n", -1)));
         while (!baris.isEmpty() && baris.get(baris.size() - 1).isEmpty()) {
             baris.remove(baris.size() - 1);
         }
 
-        float lebar = MARGIN * 2 + Struk.LEBAR * UKURAN * 0.6f;
+        // 2) Hitung ukuran halaman: lebar tetap, tinggi ikut jumlah baris.
+        float lebar = MARGIN * 2 + Struk.LEBAR * UKURAN * 0.6f;   // 0.6 = lebar rata-rata huruf Courier
         float tinggi = MARGIN * 2 + Math.max(1, baris.size()) * LEADING;
 
+        // 3) Bangun isi halaman: perintah teks PDF, satu Tj per baris.
         StringBuilder isi = new StringBuilder();
         isi.append("BT\n/F1 ").append(UKURAN).append(" Tf\n")
                 .append(angka(MARGIN)).append(' ').append(angka(tinggi - MARGIN - UKURAN))
@@ -51,6 +66,7 @@ public final class StrukPdf {
         isi.append("ET\n");
         byte[] stream = isi.toString().getBytes(StandardCharsets.ISO_8859_1);
 
+        // 4) Tulis objek PDF satu per satu; catat posisi tiap objek untuk xref.
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         List<Integer> offset = new ArrayList<>();
         tulis(out, "%PDF-1.4\n");
@@ -70,6 +86,7 @@ public final class StrukPdf {
         tulis(out, "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier"
                 + " /Encoding /WinAnsiEncoding >>\nendobj\n");
 
+        // 5) Tabel xref (daftar posisi objek) + trailer penutup.
         int xref = out.size();
         StringBuilder x = new StringBuilder();
         x.append("xref\n0 ").append(offset.size() + 1).append('\n')
@@ -83,10 +100,12 @@ public final class StrukPdf {
         return out.toByteArray();
     }
 
+    /** Format angka PDF: dua desimal dengan titik (locale netral). */
     private static String angka(float nilai) {
         return String.format(Locale.ROOT, "%.2f", nilai);
     }
 
+    /** Escape karakter yang punya arti khusus di string PDF: ( ) \ . */
     private static String escape(String teks) {
         StringBuilder sb = new StringBuilder();
         for (char ch : teks.toCharArray()) {
@@ -98,6 +117,7 @@ public final class StrukPdf {
         return sb.toString();
     }
 
+    /** Tulis teks ke buffer keluaran memakai charset yang dipakai PDF ini. */
     private static void tulis(ByteArrayOutputStream out, String teks) {
         out.writeBytes(teks.getBytes(StandardCharsets.ISO_8859_1));
     }

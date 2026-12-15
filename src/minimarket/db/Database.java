@@ -14,87 +14,90 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Koneksi database H2 (embedded, file-based) + inisialisasi skema + impor dataset.
+ * Koneksi database + inisialisasi skema + impor dataset.
  *
- * Database disimpan di ./data/minimarket.mv.db sehingga program bisa dijalankan
- * tanpa server database terpisah. H2 tetap database relasional penuh (SQL, JDBC,
- * transaksi, foreign key), jadi bisa diganti ke MySQL/PostgreSQL hanya dengan
- * mengubah URL + driver.
+ * Backend ditentukan oleh {@link DbConfig}: bawaan H2 embedded (file
+ * ./data/minimarket.mv.db, tanpa server). Untuk memakai MySQL/PostgreSQL,
+ * isi db.properties atau lewat system property (-Ddb.url=... dst) - lihat
+ * konfigurasi di db.properties.example.
+ *
+ * Semua perintah SQL-nya diambil dari {@link Sql}; berkas ini hanya mengurus
+ * kapan perintah itu dijalankan.
  */
 public final class Database {
 
-    private static final String URL = "jdbc:h2:./data/minimarket;AUTO_SERVER=TRUE";
-    private static final String USER = "sa";
-    private static final String PASS = "";
-
+    /** Penanda apakah inisialisasi sudah selesai (biar tidak diulang). */
     private static boolean siap;
 
     private Database() {
     }
 
+    /**
+     * Siapkan database sekali saja: muat driver, buat tabel kalau belum ada,
+     * lalu impor dataset produk kalau tabel produk masih kosong.
+     * Gagal di sini dilempar sebagai IllegalStateException (ditangani Main).
+     */
     public static synchronized void init() {
         if (siap) {
-            return;
+            return;                          // sudah pernah disiapkan
         }
         try {
-            Files.createDirectories(Path.of("data"));
-            Class.forName("org.h2.Driver");
+            if (DbConfig.fileBased()) {
+                Files.createDirectories(Path.of("data"));   // H2 perlu folder data/
+            }
+            Class.forName(DbConfig.driver());               // muat driver JDBC
             try (Connection c = connect(); Statement st = c.createStatement()) {
-                st.execute("""
-                    CREATE TABLE IF NOT EXISTS produk (
-                        kode       VARCHAR(20) PRIMARY KEY,
-                        nama       VARCHAR(120) NOT NULL,
-                        kategori   VARCHAR(40),
-                        satuan     VARCHAR(20),
-                        harga_beli INT NOT NULL DEFAULT 0,
-                        harga_jual INT NOT NULL,
-                        stok       INT NOT NULL DEFAULT 0
-                    )
-                    """);
-                st.execute("""
-                    CREATE TABLE IF NOT EXISTS transaksi (
-                        id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-                        no_struk    VARCHAR(30) NOT NULL UNIQUE,
-                        waktu       TIMESTAMP NOT NULL,
-                        kasir       VARCHAR(40),
-                        metode_bayar VARCHAR(20),
-                        subtotal    INT NOT NULL,
-                        diskon      INT NOT NULL DEFAULT 0,
-                        total       INT NOT NULL,
-                        bayar       INT NOT NULL,
-                        kembali     INT NOT NULL
-                    )
-                    """);
-                st.execute("""
-                    CREATE TABLE IF NOT EXISTS transaksi_detail (
-                        id           BIGINT AUTO_INCREMENT PRIMARY KEY,
-                        transaksi_id BIGINT NOT NULL,
-                        kode         VARCHAR(20),
-                        nama         VARCHAR(120) NOT NULL,
-                        harga        INT NOT NULL,
-                        qty          INT NOT NULL,
-                        subtotal     INT NOT NULL,
-                        CONSTRAINT fk_detail_trx FOREIGN KEY (transaksi_id)
-                            REFERENCES transaksi(id) ON DELETE CASCADE
-                    )
-                    """);
-                st.execute("CREATE INDEX IF NOT EXISTS idx_trx_waktu ON transaksi(waktu)");
+                st.execute(Sql.DDL_PRODUK);                 // tabel produk
+                st.execute(Sql.DDL_TRANSAKSI);              // tabel transaksi
+                st.execute(Sql.DDL_TRANSAKSI_DETAIL);       // tabel rincian
+                buatIndeks(st);                             // indeks pencarian
             }
             importDatasetBilaKosong();
             siap = true;
+            // Tampilkan backend yang benar-benar dipakai - memudahkan memastikan
+            // aplikasi tersambung ke H2 atau ke server MariaDB/MySQL.
+            System.out.println("Database: " + DbConfig.dialect() + " -> " + DbConfig.url()
+                    + " (user " + DbConfig.user() + ")");
         } catch (Exception e) {
-            throw new IllegalStateException("Gagal menyiapkan database: " + e.getMessage(), e);
+            throw new IllegalStateException("Gagal menyiapkan database: " + Sql.pesanRamah(e), e);
         }
     }
 
-    public static Connection connect() throws SQLException {
-        return DriverManager.getConnection(URL, USER, PASS);
+    /**
+     * Buat indeks transaksi(waktu). Beda dialek SQL: H2/PostgreSQL kenal
+     * "CREATE INDEX IF NOT EXISTS", MySQL tidak - di MySQL indeks yang sudah
+     * ada memunculkan kode error 1061 yang sengaja diabaikan.
+     */
+    private static void buatIndeks(Statement st) throws SQLException {
+        if ("mysql".equals(DbConfig.dialect())) {
+            try {
+                st.execute(Sql.DDL_INDEKS_WAKTU);
+            } catch (SQLException e) {
+                // kode error 1061 = nama indeks sudah ada; aman diabaikan
+                if (e.getErrorCode() != 1061) {
+                    throw e;
+                }
+            }
+        } else {
+            st.execute(Sql.DDL_INDEKS_WAKTU_IF_NOT_EXISTS);
+        }
     }
 
-    /** Impor dataset/produk.csv kalau tabel produk masih kosong. */
+    /** Buka koneksi baru ke database memakai pengaturan dari {@link DbConfig}. */
+    public static Connection connect() throws SQLException {
+        return DriverManager.getConnection(DbConfig.url(), DbConfig.user(), DbConfig.pass());
+    }
+
+    /**
+     * Impor dataset/produk.csv HANYA kalau tabel produk masih kosong.
+     * Alurnya: cek jumlah produk -> kalau ada isinya berhenti; kalau kosong,
+     * baca CSV, lewati baris rusak (< 7 kolom), lalu simpan massal (batch)
+     * dalam satu transaksi.
+     */
     private static void importDatasetBilaKosong() throws SQLException, IOException {
+        // Cek dulu: kalau sudah ada produk, tidak perlu impor.
         try (Connection c = connect(); Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM produk")) {
+             ResultSet rs = st.executeQuery(Sql.HITUNG_PRODUK)) {
             rs.next();
             if (rs.getInt(1) > 0) {
                 return;
@@ -107,6 +110,7 @@ public final class Database {
             return;
         }
 
+        // Baca CSV (lewati baris judul, abaikan baris kosong/rusak).
         List<String[]> baris = new ArrayList<>();
         List<String> lines = Files.readAllLines(csv, StandardCharsets.UTF_8);
         for (int i = 1; i < lines.size(); i++) {
@@ -121,10 +125,8 @@ public final class Database {
             baris.add(f);
         }
 
-        String sql = """
-            INSERT INTO produk (kode, nama, kategori, satuan, harga_beli, harga_jual, stok)
-            VALUES (?,?,?,?,?,?,?)
-            """;
+        // Simpan semuanya sekaligus dalam satu transaksi (batch + commit).
+        String sql = Sql.IMPOR_PRODUK;
         try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
             c.setAutoCommit(false);
             for (String[] f : baris) {
@@ -143,6 +145,7 @@ public final class Database {
         System.out.println("Impor dataset: " + baris.size() + " produk");
     }
 
+    /** Baca angka dari teks CSV; karakter selain digit/tanda minus dibuang. */
     private static int angka(String s) {
         String bersih = s.strip().replaceAll("[^0-9-]", "");
         return bersih.isEmpty() ? 0 : Integer.parseInt(bersih);

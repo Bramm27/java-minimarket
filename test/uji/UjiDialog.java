@@ -19,21 +19,32 @@ import minimarket.model.Transaksi;
 import minimarket.ui.StrukDialog;
 import minimarket.util.Struk;
 
-/** Uji GUI: dialog struk punya tombol Cetak PDF dan tombol itu benar-benar menulis .pdf. */
+/**
+ * Uji GUI: dialog struk punya tombol "Cetak PDF" dan tombol itu benar-benar
+ * menulis berkas .pdf.
+ *
+ * Jalankan: java -cp "lib/*:out" uji.UjiDialog
+ * Butuh lingkungan bergrafis dan minimal 1 transaksi di database.
+ * Kotak pesan sukses ditutup otomatis oleh Timer supaya skrip tidak menggantung.
+ */
 public final class UjiDialog {
 
     public static void main(String[] args) throws Exception {
+        // Siapkan data: ambil transaksi terbaru + teks struknya.
         TransaksiDAO dao = new TransaksiDAO();
         List<Transaksi> daftar = dao.riwayat(LocalDate.now().minusYears(5), LocalDate.now().plusDays(1), "");
         Transaksi t = dao.detail(daftar.get(0).id());
         String teks = Struk.susun(t);
 
+        // Hapus dulu PDF-nya supaya benar-benar membuktikan tombol membuat berkas.
         Path harap = Path.of("struk", t.noStruk() + ".pdf").toAbsolutePath();
         Files.deleteIfExists(harap);
 
+        // Buka dialog struk di event-thread Swing.
         final StrukDialog[] dlg = new StrukDialog[1];
         SwingUtilities.invokeAndWait(() -> dlg[0] = new StrukDialog(null, t, teks));
 
+        // Daftar label/tombol di dialog, untuk verifikasi.
         List<String> label = new ArrayList<>();
         kumpulkan(dlg[0], label);
         System.out.println("Tombol di dialog: " + label);
@@ -51,7 +62,7 @@ public final class UjiDialog {
             }
         });
         timer.start();
-        SwingUtilities.invokeLater(pdf::doClick);
+        SwingUtilities.invokeLater(pdf::doClick);   // klik tombol "Cetak PDF"
         Thread.sleep(2000);
         timer.stop();
 
@@ -62,12 +73,14 @@ public final class UjiDialog {
         System.exit(0);
     }
 
+    /** Ambil judul kotak pesan (atau teks isinya) untuk dicetak. */
     private static String judulPesan(JDialog jd) {
         List<String> teks = new ArrayList<>();
         kumpulkan(jd, teks);
         return teks.isEmpty() ? jd.getTitle() : String.join(" | ", teks);
     }
 
+    /** Kumpulkan semua teks tombol & label di dalam sebuah kontainer (rekursif). */
     private static void kumpulkan(Container c, List<String> keluar) {
         for (Component k : c.getComponents()) {
             if (k instanceof AbstractButton b && b.getText() != null && !b.getText().isBlank()) {
@@ -82,6 +95,7 @@ public final class UjiDialog {
         }
     }
 
+    /** Cari tombol berdasarkan teksnya di dalam kontainer (rekursif). */
     private static AbstractButton cari(Container c, String teks) {
         for (Component k : c.getComponents()) {
             if (k instanceof AbstractButton b && teks.equals(b.getText())) {

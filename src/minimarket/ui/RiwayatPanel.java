@@ -27,22 +27,30 @@ import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableModel;
 
 import minimarket.dao.TransaksiDAO;
+import minimarket.db.Sql;
 import minimarket.model.Transaksi;
+import minimarket.report.Laporan;
 import minimarket.util.Rupiah;
 import minimarket.util.Struk;
 
-/** Panel riwayat transaksi: filter tanggal, daftar transaksi, cetak ulang struk. */
+/**
+ * Panel riwayat transaksi: filter rentang tanggal + kata kunci, daftar
+ * transaksi, ringkasan omzet, dan cetak ulang struk (klik 2x).
+ */
 public class RiwayatPanel extends JPanel {
 
+    /** Format waktu pada kolom tabel. */
     private static final DateTimeFormatter TGL = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final TransaksiDAO dao = new TransaksiDAO();
 
-    private final JSpinner spDari = spinnerTanggal(LocalDate.now().minusDays(30));
+    // ------- Komponen filter -------
+    private final JSpinner spDari = spinnerTanggal(LocalDate.now().minusDays(30)); // default 30 hari
     private final JSpinner spSampai = spinnerTanggal(LocalDate.now());
-    private final JTextField cariField = new JTextField();
+    private final JTextField cariField = new JTextField();                          // kata kunci
     private final JLabel lblRingkas = Theme.label("", Theme.SUBJUDUL, Theme.HIJAU_TUA);
 
+    /** Model tabel riwayat; sel tidak boleh diedit. */
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[]{"No. Struk", "Waktu", "Kasir", "Metode", "Item", "Total"}, 0) {
         @Override
@@ -51,8 +59,11 @@ public class RiwayatPanel extends JPanel {
         }
     };
     private final JTable tabel = new JTable(model);
+
+    /** Hasil query terakhir; dipakai untuk memetakan baris tabel ke transaksi. */
     private List<Transaksi> data = List.of();
 
+    /** Rakit panel (filter di atas, tabel di tengah, ringkasan di bawah) lalu muat data. */
     public RiwayatPanel() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -60,6 +71,7 @@ public class RiwayatPanel extends JPanel {
 
         add(buatFilter(), BorderLayout.NORTH);
 
+        // Tabel riwayat + lebar kolom.
         tabel.setRowHeight(26);
         tabel.getTableHeader().setBackground(Theme.HIJAU);
         tabel.getTableHeader().setForeground(Color.WHITE);
@@ -73,6 +85,7 @@ public class RiwayatPanel extends JPanel {
         sp.setBorder(Theme.garis());
         add(sp, BorderLayout.CENTER);
 
+        // Baris bawah: ringkasan + petunjuk.
         JPanel bawah = new JPanel(new BorderLayout());
         bawah.setBackground(Theme.ABU_MUDA);
         bawah.add(lblRingkas, BorderLayout.WEST);
@@ -81,6 +94,7 @@ public class RiwayatPanel extends JPanel {
         bawah.add(petunjuk, BorderLayout.EAST);
         add(bawah, BorderLayout.SOUTH);
 
+        // Klik 2x baris = buka struk.
         tabel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -90,9 +104,10 @@ public class RiwayatPanel extends JPanel {
             }
         });
 
-        muat();
+        muat();      // isi tabel saat panel pertama dibuka
     }
 
+    /** Bangun baris filter: rentang tanggal, no struk, tombol Cari/Semua/Lihat Struk. */
     private JPanel buatFilter() {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         p.setBackground(Color.WHITE);
@@ -113,6 +128,7 @@ public class RiwayatPanel extends JPanel {
         btnCari.addActionListener(e -> muat());
         p.add(btnCari);
 
+        // "Semua":reset filter -> tampilkan seluruh transaksi (5 tahun terakhir).
         JButton btnSemua = Theme.tombolBiasa("Semua");
         btnSemua.addActionListener(e -> {
             cariField.setText("");
@@ -126,9 +142,15 @@ public class RiwayatPanel extends JPanel {
         btnStruk.addActionListener(e -> bukaStruk());
         p.add(btnStruk);
 
+        // Cetak laporan penjualan PDF sesuai rentang tanggal yang aktif.
+        JButton btnLaporan = Theme.tombolUtama("Cetak Laporan PDF");
+        btnLaporan.addActionListener(e -> cetakLaporan());
+        p.add(btnLaporan);
+
         return p;
     }
 
+    /** Buat JSpinner pemilih tanggal dengan editor format dd/MM/yyyy. */
     private JSpinner spinnerTanggal(LocalDate awal) {
         SpinnerDateModel m = new SpinnerDateModel(
                 Date.from(awal.atStartOfDay(ZoneId.systemDefault()).toInstant()),
@@ -139,11 +161,16 @@ public class RiwayatPanel extends JPanel {
         return sp;
     }
 
+    /** Ambil nilai tanggal dari JSpinner sebagai LocalDate. */
     private LocalDate tanggal(JSpinner sp) {
         Date d = (Date) sp.getValue();
         return d.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
+    /**
+     * Muat riwayat sesuai filter yang aktif ke tabel, sekaligus menghitung
+     * total omzet untuk ringkasan di bawah.
+     */
     private void muat() {
         try {
             data = dao.riwayat(tanggal(spDari), tanggal(spSampai), cariField.getText());
@@ -158,11 +185,20 @@ public class RiwayatPanel extends JPanel {
             }
             lblRingkas.setText(data.size() + " transaksi   |   omzet " + Rupiah.rp(total));
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Gagal memuat riwayat: " + ex.getMessage(),
-                    "Kesalahan", JOptionPane.ERROR_MESSAGE);
+            gagalMuatRiwayat(ex);
         }
     }
 
+    /** Penanganan eror untuk muat(). */
+    private void gagalMuatRiwayat(SQLException ex) {
+        JOptionPane.showMessageDialog(this, "Gagal memuat riwayat: " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
+     * Buka struk transaksi yang dipilih: ambil data lengkap (termasuk rincian
+     * item) dari database, susun teks struk, lalu tampilkan dialog struk.
+     */
     private void bukaStruk() {
         int row = tabel.getSelectedRow();
         if (row < 0 || row >= data.size()) {
@@ -172,7 +208,7 @@ public class RiwayatPanel extends JPanel {
         }
         Transaksi ringkas = data.get(row);
         try {
-            Transaksi lengkap = dao.detail(ringkas.id());
+            Transaksi lengkap = dao.detail(ringkas.id());   // ambil + rincian item
             if (lengkap == null) {
                 JOptionPane.showMessageDialog(this, "Transaksi tidak ditemukan.",
                         "Informasi", JOptionPane.INFORMATION_MESSAGE);
@@ -181,8 +217,35 @@ public class RiwayatPanel extends JPanel {
             new StrukDialog(javax.swing.SwingUtilities.getWindowAncestor(this) instanceof java.awt.Frame f
                     ? f : null, lengkap, Struk.susun(lengkap)).setVisible(true);
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Gagal membuka struk: " + ex.getMessage(),
-                    "Kesalahan", JOptionPane.ERROR_MESSAGE);
+            gagalBukaStruk(ex);
         }
+    }
+
+    /** Penanganan eror untuk bukaStruk(). */
+    private void gagalBukaStruk(SQLException ex) {
+        JOptionPane.showMessageDialog(this, "Gagal membuka struk: " + Sql.pesanRamah(ex),
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
+     * Cetak laporan penjualan (PDF, JasperReports) untuk rentang tanggal yang
+     * sedang dipakai di filter, lalu tampilkan lokasi berkasnya.
+     */
+    private void cetakLaporan() {
+        try {
+            java.nio.file.Path pdf = Laporan.cetakPenjualan(tanggal(spDari), tanggal(spSampai));
+            JOptionPane.showMessageDialog(this, "Laporan PDF dibuat:\n" + pdf,
+                    "Laporan Penjualan", JOptionPane.INFORMATION_MESSAGE);
+        } catch (Exception ex) {
+            gagalLaporan(ex);
+        }
+    }
+
+    /** Penanganan eror untuk cetakLaporan(). */
+    private void gagalLaporan(Exception ex) {
+        JOptionPane.showMessageDialog(this,
+                "Gagal membuat laporan: " + Sql.pesanRamah(ex)
+                + "\n\nPastikan template laporan/*.jrxml ada.",
+                "Kesalahan", JOptionPane.ERROR_MESSAGE);
     }
 }

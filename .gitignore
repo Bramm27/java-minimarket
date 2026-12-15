@@ -19,3 +19,9 @@ dataset/.cache/
 .vscode/
 *.swp
 .DS_Store
+
+# Konfigurasi DB lokal (berisi password) - contoh ada di db.properties.example
+db.properties
+
+# Hasil laporan PDF (template .jrxml tetap masuk repo)
+laporan/*.pdf

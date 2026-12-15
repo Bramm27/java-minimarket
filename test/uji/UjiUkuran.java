@@ -1,12 +1,21 @@
 import javax.swing.*;
 import java.awt.*;
 
-/** Cetak ukuran panel ringkasan kasir untuk mendiagnosa scrollbar. */
+/**
+ * Cetak ukuran panel ringkasan kasir untuk mendiagnosa scrollbar.
+ *
+ * Jalankan: java -cp "lib/*:out" UjiUkuran
+ * (tanpa paket - dijalankan dengan nama kelas polos, bukan uji.UjiUkuran)
+ *
+ * Berguna memastikan panel ringkasan pembayaran tidak memunculkan scrollbar
+ * saat ruang cukup, dan menampilkannya saat isi memang tidak muat.
+ */
 public class UjiUkuran {
     public static void main(String[] a) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JFrame f = new minimarket.ui.MainFrame();
             f.setVisible(true);
+            // Cari tab pane, lalu telusuri isi tab Kasir.
             JTabbedPane tab = null;
             for (Component c : f.getContentPane().getComponents()) {
                 if (c instanceof JTabbedPane) tab = (JTabbedPane) c;
@@ -20,6 +29,7 @@ public class UjiUkuran {
         System.exit(0);
     }
 
+    /** Telusuri pohon komponen dan cetak info tiap JScrollPane yang ditemukan. */
     static void telusur(Component c, int d) {
         if (c instanceof JScrollPane) {
             JScrollPane sp = (JScrollPane) c;

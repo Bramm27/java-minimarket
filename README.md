@@ -18,7 +18,10 @@ form, simpan ke database, lihat riwayat, dan cetak struk ke PDF.
 | Git | Untuk mengunduh repo |
 | Tidak perlu | Maven, Gradle, MySQL/PostgreSQL, library PDF |
 
-Driver H2 sudah ikut di dalam repo: `lib/h2-2.3.232.jar` (2,6 MB).
+| Driver H2 sudah ikut di dalam repo: `lib/h2-2.3.232.jar` (2,6 MB). Driver
+MariaDB/MySQL (`lib/mariadb-java-client-3.5.3.jar`, `lib/mysql-connector-j-9.1.0.jar`)
+dan seluruh pustaka JasperReports juga sudah ikut di `lib/`, jadi tidak perlu
+mengunduh apa pun lagi.
 
 Kalau `javac` belum ada:
 
@@ -93,11 +96,27 @@ transaksi ditolak dan stok tidak berubah.
 - Cari berdasarkan nomor struk atau nama kasir.
 - Footer menampilkan jumlah transaksi dan total omzet sesuai filter.
 - Klik 2x satu baris untuk membuka struk lama (bisa disimpan ulang ke PDF).
+- Tombol **Cetak Laporan PDF** membuat laporan penjualan (daftar transaksi +
+  total omzet) untuk rentang tanggal yang sedang dipilih, lihat bagian 5.
 
 ### Tab Data Produk
 
 Daftar 140 produk: kode, nama, kategori, satuan, harga beli, harga jual, stok.
-Ada kolom pencarian dan total nilai stok.
+Ada kolom pencarian dan total nilai stok. Tombol **Cetak Laporan Stok** membuat
+laporan PDF berisi daftar produk dan nilai stoknya.
+
+Data master di sini **bisa diubah (CRUD)**:
+
+- **+ Tambah** membuka form produk baru (kode, nama, kategori, satuan, harga
+  beli, harga jual, stok). Kode harus unik; kalau sudah dipakai, database
+  menolak dan aplikasi menampilkan pesan.
+- **Ubah** (atau klik 2x satu baris) membuka form yang sudah terisi. Kolom kode
+  dikunci karena dipakai sebagai kunci utama.
+- **Hapus** meminta konfirmasi dulu. Riwayat penjualan lama tidak ikut terhapus
+  karena struk menyimpan salinan nama & harga saat transaksi dibuat.
+
+Validasi form: kode & nama wajib, maksimal 20 & 120 karakter, harga jual > 0,
+harga beli dan stok tidak boleh negatif. Harga boleh ditulis `12.500`.
 
 ---
 
@@ -114,23 +133,52 @@ Ada kolom pencarian dan total nilai stok.
 
 ---
 
-## 5. Menjalankan uji
+## 5. Laporan PDF (JasperReports)
+
+Selain struk, aplikasi bisa membuat laporan PDF memakai **JasperReports 6.21.3**
+(sudah tersedia di `lib/`), lewat dua tombol di GUI:
+
+| Tombol | Letak | Isi laporan |
+|---|---|---|
+| **Cetak Laporan PDF** | tab Riwayat | daftar transaksi + jumlah transaksi & TOTAL OMZET, sesuai rentang tanggal di filter |
+| **Cetak Laporan Stok** | tab Data Produk | daftar 140 produk + total stok & total nilai stok (harga beli dan harga jual) |
+
+Hasilnya disimpan sebagai `laporan/laporan-penjualan.pdf` dan
+`laporan/laporan-stok.pdf`; lokasinya ditampilkan lewat kotak pesan.
+
+Tanpa membuka GUI (mis. untuk menguji):
+
+```bash
+java -cp "lib/*:out" minimarket.report.Laporan 30      # 30 hari terakhir
+```
+
+Template laporan ada di `laporan/*.jrxml` (JasperReports XML) dan dikompilasi
+otomatis saat aplikasi dijalankan - tidak perlu Jaspersoft Studio. Ubah tata
+letak cukup dengan menyunting `.jrxml` tersebut. Kode pembuatnya:
+`src/minimarket/report/Laporan.java`.
+
+---
+
+## 6. Menjalankan uji
 
 Semua uji memakai kelas biasa dengan `main`, tanpa JUnit.
 
 ```bash
 # kompilasi dulu
 ./build.sh
-javac -d out -cp "lib/h2-2.3.232.jar:out" $(find test -name '*.java')
+javac -d out -cp "lib/*:out" $(find test -name '*.java')
 
 # uji alur transaksi (tanpa GUI) - exit 0 kalau lulus
-java -cp "lib/h2-2.3.232.jar:out" uji.UjiAlur
+java -cp "lib/*:out" uji.UjiAlur
 
 # uji kasus tepi: stok minus, nominal raksasa, diskon, riwayat >500, qty 0
-java -cp "lib/h2-2.3.232.jar:out" uji.UjiTepi
+java -cp "lib/*:out" uji.UjiTepi
 
 # uji jalur PDF (menulis struk/<no_struk>.pdf)
-java -cp "lib/h2-2.3.232.jar:out" uji.UjiPdf
+java -cp "lib/*:out" uji.UjiPdf
+
+# uji CRUD data master produk (tambah/ubah/hapus, bersih-bersih sendiri)
+java -cp "lib/*:out" uji.UjiCrud
 ```
 
 Catatan: `uji.UjiTepi` menulis data uji ke database yang sedang dipakai.
@@ -144,63 +192,156 @@ cd /tmp/coba && java -cp "/path/ke/java-minimarket/lib/h2-2.3.232.jar:/path/ke/j
 Isi data contoh (30 transaksi dalam 14 hari terakhir) untuk demo:
 
 ```bash
-java -cp "lib/h2-2.3.232.jar:out" uji.DemoData
+java -cp "lib/*:out" uji.DemoData
 ```
 
 ---
 
-## 6. Struktur folder
+## 7. Struktur folder
 
 ```
 build.sh                 kompilasi ke out/
 jalankan.sh              jalankan aplikasi
 src/minimarket/
   Main.java              titik masuk (Nimbus LAF + Theme)
-  db/Database.java       koneksi H2, skema, impor dataset
+  db/DbConfig.java       konfigurasi koneksi (H2/MySQL/MariaDB/PostgreSQL)
+  db/Sql.java            SEMUA perintah SQL + penanganan eror database
+  db/Database.java       koneksi, skema, impor dataset
   model/                 Produk, ItemKeranjang, Transaksi
   dao/                   ProdukDAO, TransaksiDAO (simpan atomik + potong stok)
   ui/                    MainFrame, KasirPanel, RiwayatPanel, ProdukPanel,
-                         StrukDialog, Theme, PanelGulir
+                         ProdukDialog (form CRUD produk), StrukDialog,
+                         Theme, PanelGulir
   util/                  Rupiah, Hitung, Struk (layout 40 kolom),
                          StrukPdf (PDF manual), StrukPrinter
-test/uji/                UjiAlur, UjiTepi, UjiPdf, UjiDialog, DemoData,
-                         UjiTangkap, UjiUkuran
+  report/Laporan.java    laporan PDF via JasperReports
+test/uji/                UjiAlur, UjiTepi, UjiCrud, UjiPdf, UjiDialog,
+                         DemoData, UjiTangkap, UjiUkuran
 dataset/produk.csv       140 produk (kode, nama, kategori, satuan, harga, stok)
 scripts/ambil_dataset.py generator dataset (Open Food Facts)
+laporan/                 template .jrxml + hasil laporan PDF
+db.properties.example    contoh konfigurasi DB (salin jadi db.properties)
 docs/                    laporan.docx + laporan.pdf
-lib/h2-2.3.232.jar       driver database H2
+lib/                     driver H2/MariaDB/MySQL + pustaka JasperReports
 data/                    database H2 (dibuat otomatis, tidak masuk repo)
 struk/                   hasil struk PDF/TXT (tidak masuk repo)
 ```
 
 ---
 
-## 7. Database
+## 8. Database
+
+Aplikasi mendukung dua jenis backend, dan pilihannya **otomatis** lewat berkas
+`db.properties` (berkas ini tidak ikut repo karena berisi password):
+
+| Isi direktori kerja | Backend yang dipakai |
+|---|---|
+| hanya repo hasil clone (tanpa `db.properties`) | **H2** - database satu berkas `data/minimarket.mv.db`, tanpa server |
+| ada `db.properties` | sesuai isi `db.properties` (MariaDB/MySQL/PostgreSQL) |
+
+Karena itu orang yang baru clone tetap bisa langsung menjalankan aplikasi tanpa
+memasang database apa pun. Untuk memakai MariaDB/MySQL, ikuti 8b.
+
+### 8a. Tanpa konfigurasi - H2 (paling cepat)
+
+```bash
+./build.sh && ./jalankan.sh
+```
 
 - URL: `jdbc:h2:./data/minimarket;AUTO_SERVER=TRUE`
 - User: `sa`, password kosong (khusus aplikasi lokal, bukan untuk produksi)
-- Tabel:
-  - `produk(kode PK, nama, kategori, satuan, harga_beli, harga_jual, stok)`
-  - `transaksi(id PK, no_struk UNIQUE, waktu, kasir, metode_bayar, subtotal, diskon, total, bayar, kembali)`
-  - `transaksi_detail(id PK, transaksi_id FK, kode, nama, harga, qty, subtotal)`
+- Berkas: `data/minimarket.mv.db` (dibuat otomatis, tidak masuk repo)
+
+### 8b. Menyambung ke MariaDB / MySQL (dari clone baru)
+
+1. Pasang server database.
+   - Fedora: `sudo dnf install mariadb-server && sudo systemctl enable --now mariadb`
+   - Debian/Ubuntu: `sudo apt install mariadb-server`
+2. Buat database dan user aplikasi (sekali saja, sebagai admin):
+
+   ```sql
+   CREATE DATABASE minimarket CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+   CREATE USER 'minimarket'@'localhost' IDENTIFIED BY 'ubah-saya';
+   GRANT ALL PRIVILEGES ON minimarket.* TO 'minimarket'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
+
+3. Salin contoh konfigurasi, lalu isi password yang tadi dipilih:
+
+   ```bash
+   cp db.properties.example db.properties
+   ```
+
+   ```properties
+   db.dialect  = mariadb
+   db.driver   = org.mariadb.jdbc.Driver
+   db.url      = jdbc:mariadb://127.0.0.1:3306/minimarket
+   db.user     = minimarket
+   db.password = ubah-saya
+   ```
+
+   Untuk MySQL asli, ganti tiga baris itu menjadi:
+
+   ```properties
+   db.dialect  = mysql
+   db.driver   = com.mysql.cj.jdbc.Driver
+   db.url      = jdbc:mysql://127.0.0.1:3306/minimarket?useSSL=false&serverTimezone=Asia/Jakarta
+   ```
+
+4. Driver sudah ada di repo (`lib/mariadb-java-client-3.5.3.jar`,
+   `lib/mysql-connector-j-9.1.0.jar`) - tidak perlu unduh apa pun.
+5. Jalankan aplikasi: `./build.sh && ./jalankan.sh`.
+   Tabel dan 140 produk dibuat otomatis pada run pertama.
+6. Pastikan benar tersambung:
+
+   ```bash
+   mysql -u minimarket -p -h 127.0.0.1 minimarket -e "SELECT COUNT(*) FROM produk;"
+   # harus keluar 140
+   ```
+
+Tanpa `db.properties` pun masih bisa memaksa lewat system property:
+
+```bash
+java -Ddb.url="jdbc:mariadb://127.0.0.1:3306/minimarket" \
+     -Ddb.user=minimarket -Ddb.password=ubah-saya \
+     -cp "lib/*:out" minimarket.Main
+```
+
+`db.dialect` yang dikenal: `h2`, `mariadb`, `mysql`, `postgresql` - kalau
+dikosongkan, dialek ditebak otomatis dari awalan URL.
+
+### 8c. Tabel
+
+- `produk(kode PK, nama, kategori, satuan, harga_beli, harga_jual, stok)`
+- `transaksi(id PK, no_struk UNIQUE, waktu, kasir, metode_bayar, subtotal, diskon, total, bayar, kembali)`
+- `transaksi_detail(id PK, transaksi_id FK, kode, nama, harga, qty, subtotal)`
 
 Header + detail + potong stok disimpan dalam satu transaksi database; kalau
 salah satu gagal, semuanya di-rollback.
 
-Melihat isi database tanpa aplikasi:
+### 8d. Melihat isi database tanpa aplikasi
+
+H2:
 
 ```bash
-java -cp lib/h2-2.3.232.jar org.h2.tools.Shell \
-  -url "jdbc:h2:./data/minimarket;AUTO_SERVER=TRUE" -user sa -password "" \
-  -sql "SELECT no_struk, waktu, total FROM transaksi ORDER BY id DESC LIMIT 10"
+java -cp "lib/*" org.h2.tools.Shell -url "jdbc:h2:./data/minimarket;AUTO_SERVER=TRUE" \
+  -user sa -password "" -sql "SELECT no_struk, waktu, total FROM transaksi ORDER BY id DESC LIMIT 10"
 ```
 
-Mulai dari database kosong: hentikan aplikasi, hapus `data/`, jalankan lagi
-(dataset diimpor ulang otomatis).
+MariaDB/MySQL:
+
+```bash
+mysql -u minimarket -p -h 127.0.0.1 minimarket \
+  -e "SELECT no_struk, waktu, total FROM transaksi ORDER BY id DESC LIMIT 10"
+```
+
+Mulai dari database H2 kosong: hentikan aplikasi, hapus `data/`, jalankan lagi
+(dataset diimpor ulang otomatis). Untuk MariaDB, hapus isi database
+(`DROP DATABASE minimarket;` lalu buat ulang) dengan langkah 8b nomor 2.
 
 ---
 
-## 8. Dataset
+## 9. Dataset
 
 140 produk, 10 kategori. Nama produk berasal dari Open Food Facts (ODbL) untuk
 barang pangan Indonesia; 12 barang non-pangan ditambahkan manual. Harga beli,
@@ -209,7 +350,7 @@ nyata. Regenerasi (butuh internet): `python3 scripts/ambil_dataset.py`.
 
 ---
 
-## 9. Kalau ada masalah
+## 10. Kalau ada masalah
 
 | Gejala | Penyebab & solusi |
 |---|---|
@@ -220,10 +361,13 @@ nyata. Regenerasi (butuh internet): `python3 scripts/ambil_dataset.py`.
 | Aplikasi jalan tapi daftar produk kosong | `dataset/produk.csv` tidak ada, atau DB rusak: hapus `data/` lalu jalankan ulang |
 | `Database may be already in use` | aplikasi masih terbuka di proses lain; tutup dulu |
 | Tampilan huruf beda dari screenshot | normal, aplikasi memakai font sistem (fallback) |
+| `Gagal membuat laporan: Template laporan tidak ada` | jalankan aplikasi dari folder repo (folder `laporan/` harus ada di direktori kerja) |
+| Laporan PDF kosong / tanpa baris | tidak ada transaksi pada rentang tanggal; lebarkan filter tanggal di tab Riwayat |
+| `Communications link failure` / `Connection refused` | server database belum jalan, atau `db.url` di db.properties salah |
 
 ---
 
-## 10. Lisensi & kredit
+## 11. Lisensi & kredit
 
 Kode aplikasi: bebas dipakai untuk belajar. Dataset nama produk dari
 [Open Food Facts](https://world.openfoodfacts.org) (lisensi ODbL).

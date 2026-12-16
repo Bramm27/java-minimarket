@@ -38,6 +38,15 @@ public class LoginDialog extends JDialog {
     private final JPasswordField sandiField = new JPasswordField();
     private final JLabel lblPesan = Theme.label(" ", Theme.BODY, Theme.MERAH);
 
+    /**
+     * Kotak centang "Tampilkan sandi": mengubah kotak sandi antara tersamar
+     * dan terlihat. Karakter samaran asli disimpan dulu (biasanya '•') supaya
+     * saat dinonaktifkan kembali tampil seperti semula.
+     */
+    private final javax.swing.JCheckBox lihatSandi =
+            new javax.swing.JCheckBox("Tampilkan sandi");
+    private final char samaranAsli = sandiField.getEchoChar();
+
     private final PenggunaDAO dao = new PenggunaDAO();
 
     /** Akun hasil login; null selama belum berhasil. */
@@ -75,6 +84,18 @@ public class LoginDialog extends JDialog {
         form.add(Theme.label("Sandi", Theme.BODY, Theme.TEKS));
         sandiField.setToolTipText("Sandi akun");
         form.add(sandiField);
+
+        // Baris tambahan: centang untuk melihat sandi yang sedang diketik
+        // (berguna saat mengetik di layar kecil / keyboard kasir).
+        lihatSandi.setBackground(Color.WHITE);
+        lihatSandi.setFont(Theme.BODY);
+        lihatSandi.setToolTipText("Tampilkan sandi yang sedang diketik");
+        // Pakai ItemListener (bukan ActionListener) supaya perubahan status ikut
+        // tertangkap baik dari klik pengguna maupun dari kode.
+        lihatSandi.addItemListener(e ->
+                sandiField.setEchoChar(lihatSandi.isSelected() ? (char) 0 : samaranAsli));
+        form.add(new JLabel());                 // sel kosong di kolom label
+        form.add(lihatSandi);
 
         JPanel bungkus = new JPanel(new BorderLayout(0, 8));
         bungkus.setBackground(Color.WHITE);

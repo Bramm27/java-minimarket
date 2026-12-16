@@ -185,6 +185,9 @@ memunculkan form login lagi, jadi pergantian kasir tidak perlu menutup
 aplikasi. Nama kasir pada tab Kasir diisi otomatis dari akun yang login dan
 kolomnya dikunci.
 
+Di form login ada centang **Tampilkan sandi** untuk melihat sandi yang sedang
+diketik (bawaan tetap tersamar; centang tidak tersimpan setelah dialog ditutup).
+
 ### Tab Data User (khusus owner)
 
 - **+ Tambah Kasir** — membuat akun baru; peran selalu **kasir**. Aplikasi tidak
@@ -197,6 +200,12 @@ kolomnya dikunci.
   dinonaktifkan, dan selalu lewat konfirmasi.
 - Akun **tidak bisa dihapus** (tidak ada tombol Hapus): riwayat transaksi lama
   tetap butuh nama kasirnya.
+
+Aturan isian akun: **username** 3-40 karakter, tanpa spasi, dan **tidak boleh
+mengandung angka**; **nama lengkap** wajib, maksimal 80 karakter, dan **tidak
+boleh mengandung angka** (angka non-Latin seperti ٠١٢ juga ditolak); **sandi**
+minimal 6 karakter. Aturan ini diperiksa di form *dan* di `PenggunaDAO`, jadi
+tidak bisa dilewati lewat jalur lain.
 
 Kalau sandi owner lupa: hash tidak bisa dibalik. Reset dengan menghentikan
 aplikasi lalu menjalankan `DELETE FROM pengguna WHERE peran = 'owner';` —

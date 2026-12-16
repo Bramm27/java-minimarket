@@ -8,6 +8,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
@@ -41,6 +42,9 @@ public class RiwayatPanel extends JPanel {
 
     /** Format waktu pada kolom tabel. */
     private static final DateTimeFormatter TGL = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    /** Format jam untuk penanda "dimuat ulang HH:mm:ss". */
+    private static final DateTimeFormatter JAM = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final TransaksiDAO dao = new TransaksiDAO();
 
@@ -128,6 +132,13 @@ public class RiwayatPanel extends JPanel {
         btnCari.addActionListener(e -> muat());
         p.add(btnCari);
 
+        // "Muat Ulang": baca lagi tabel transaksi dari database tanpa mengubah
+        // filter. Berguna kalau ada transaksi baru dari kasir lain / sesi lain.
+        JButton btnMuatUlang = Theme.tombolBiasa("Muat Ulang");
+        btnMuatUlang.setToolTipText("Baca ulang daftar transaksi terbaru dari database");
+        btnMuatUlang.addActionListener(e -> muatUlang());
+        p.add(btnMuatUlang);
+
         // "Semua":reset filter -> tampilkan seluruh transaksi (5 tahun terakhir).
         JButton btnSemua = Theme.tombolBiasa("Semua");
         btnSemua.addActionListener(e -> {
@@ -171,7 +182,7 @@ public class RiwayatPanel extends JPanel {
      * Muat riwayat sesuai filter yang aktif ke tabel, sekaligus menghitung
      * total omzet untuk ringkasan di bawah.
      */
-    private void muat() {
+    private boolean muat() {
         try {
             data = dao.riwayat(tanggal(spDari), tanggal(spSampai), cariField.getText());
             model.setRowCount(0);
@@ -184,8 +195,22 @@ public class RiwayatPanel extends JPanel {
                 total += t.total();
             }
             lblRingkas.setText(data.size() + " transaksi   |   omzet " + Rupiah.rp(total));
+            return true;
         } catch (SQLException ex) {
             gagalMuatRiwayat(ex);
+            return false;
+        }
+    }
+
+    /**
+     * Tombol "Muat Ulang": baca kembali daftar transaksi dari database dengan
+     * filter yang sedang aktif (tanpa mengubah tanggal / no. struk), lalu
+     * tempelkan jam pembacaan di baris ringkasan sebagai bukti data terbaru.
+     */
+    private void muatUlang() {
+        if (muat()) {
+            lblRingkas.setText(lblRingkas.getText() + "   |   dimuat ulang "
+                    + LocalTime.now().format(JAM));
         }
     }
 

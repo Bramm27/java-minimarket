@@ -22,31 +22,34 @@ import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 
 /**
- * Pembuat laporan PDF memakai JasperReports.
+ * Pembuat laporan JasperReports.
  *
  * Alur tiap laporan:
  *   1. kompilasi template .jrxml (dari folder laporan/) jadi JasperReport,
- *   2. isi (fill) dengan koneksi database aplikasi + parameter,
- *   3. ekspor ke berkas PDF di folder laporan/.
+ *   2. isi (fill) dengan koneksi database aplikasi + parameter -> JasperPrint,
+ *   3. hasil JasperPrint bisa langsung DITAMPILKAN di aplikasi (lihat
+ *      ui/LaporanPanel + net.sf.jasperreports.swing.JRViewer) dan/atau
+ *      diekspor jadi berkas PDF.
  *
  * Laporan yang tersedia:
- *   - cetakPenjualan(dari, sampai) : daftar transaksi + total omzet per periode
- *   - cetakStok()                  : daftar produk + nilai stok
+ *   - isiPenjualan(dari, sampai) : daftar transaksi + total omzet per periode
+ *   - isiStok()                  : daftar produk + nilai stok
+ *   - cetakPenjualan/cetakStok   : versi ringkas yang langsung menulis PDF
  */
 public final class Laporan {
 
-    /** Folder template .jrxml dan tempat hasil PDF disimpan. */
+    /** Folder template .jrxml dan tempat hasil PDF bawaan. */
     private static final Path FOLDER = Path.of("laporan");
 
     private Laporan() {
     }
 
     /**
-     * Cetak laporan penjualan untuk rentang tanggal (inklusif di kedua ujung).
+     * Isi laporan penjualan untuk rentang tanggal (inklusif di kedua ujung).
      *
-     * @return path PDF hasil
+     * @return hasil isi siap ditampilkan atau diekspor
      */
-    public static Path cetakPenjualan(LocalDate dari, LocalDate sampai) throws Exception {
+    public static JasperPrint isiPenjualan(LocalDate dari, LocalDate sampai) throws Exception {
         JasperReport rep = muatTemplate("laporan-penjualan");
 
         Map<String, Object> param = new HashMap<>();
@@ -54,30 +57,61 @@ public final class Laporan {
         param.put("dari", Timestamp.valueOf(dari.atStartOfDay()));
         param.put("sampai", Timestamp.valueOf(sampai.plusDays(1).atStartOfDay()));
         param.put("REPORT_LOCALE", Locale.of("id", "ID"));   // format angka gaya Indonesia
-
-        return ekspor(rep, param, "laporan-penjualan");
+        return isi(rep, param);
     }
 
-    /** Cetak laporan stok seluruh produk (nilai stok pakai harga beli & harga jual). */
-    public static Path cetakStok() throws Exception {
+    /** Isi laporan stok seluruh produk (nilai stok pakai harga beli & harga jual). */
+    public static JasperPrint isiStok() throws Exception {
         JasperReport rep = muatTemplate("laporan-stok");
         Map<String, Object> param = new HashMap<>();
         param.put("REPORT_LOCALE", Locale.of("id", "ID"));
-        return ekspor(rep, param, "laporan-stok");
+        return isi(rep, param);
     }
 
-    /** Isi template dengan data dari database lalu tulis ke laporan/&lt;nama&gt;.pdf. */
-    private static Path ekspor(JasperReport rep, Map<String, Object> param, String nama) throws Exception {
-        Files.createDirectories(FOLDER);
-        Path keluar = FOLDER.resolve(nama + ".pdf");
-        try (Connection c = Database.connect()) {
-            JasperPrint cetak = JasperFillManager.fillReport(rep, param, c);
-            JRPdfExporter ex = new JRPdfExporter();
-            ex.setExporterInput(new SimpleExporterInput(cetak));
-            ex.setExporterOutput(new SimpleOutputStreamExporterOutput(keluar.toFile()));
-            ex.exportReport();
+    /**
+     * Cetak laporan penjualan langsung ke laporan/laporan-penjualan.pdf.
+     *
+     * @return path PDF hasil
+     */
+    public static Path cetakPenjualan(LocalDate dari, LocalDate sampai) throws Exception {
+        return eksporPdf(isiPenjualan(dari, sampai), "laporan-penjualan");
+    }
+
+    /** Cetak laporan stok langsung ke laporan/laporan-stok.pdf. */
+    public static Path cetakStok() throws Exception {
+        return eksporPdf(isiStok(), "laporan-stok");
+    }
+
+    /**
+     * Ekspor hasil isi laporan ke berkas PDF.
+     *
+     * @param cetak hasil {@link #isiPenjualan} / {@link #isiStok}
+     * @param tujuan berkas PDF yang dituju; foldernya dibuat kalau belum ada
+     * @return path absolut berkas yang ditulis
+     */
+    public static Path eksporPdf(JasperPrint cetak, Path tujuan) throws Exception {
+        Path induk = tujuan.toAbsolutePath().getParent();
+        if (induk != null) {
+            Files.createDirectories(induk);
         }
-        return keluar.toAbsolutePath();
+        JRPdfExporter ex = new JRPdfExporter();
+        ex.setExporterInput(new SimpleExporterInput(cetak));
+        ex.setExporterOutput(new SimpleOutputStreamExporterOutput(tujuan.toFile()));
+        ex.exportReport();
+        return tujuan.toAbsolutePath();
+    }
+
+    /** Ekspor ke nama bawaan di folder laporan/ (mis. "laporan-stok" -> laporan/laporan-stok.pdf). */
+    public static Path eksporPdf(JasperPrint cetak, String nama) throws Exception {
+        Files.createDirectories(FOLDER);
+        return eksporPdf(cetak, FOLDER.resolve(nama + ".pdf"));
+    }
+
+    /** Isi template dengan data dari database (koneksi aplikasi) jadi JasperPrint. */
+    private static JasperPrint isi(JasperReport rep, Map<String, Object> param) throws Exception {
+        try (Connection c = Database.connect()) {
+            return JasperFillManager.fillReport(rep, param, c);
+        }
     }
 
     /**

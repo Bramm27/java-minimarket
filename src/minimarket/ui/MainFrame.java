@@ -35,11 +35,13 @@ public class MainFrame extends JFrame {
 
         add(buatHeader(), BorderLayout.NORTH);
 
-        // Tiga tab utama aplikasi.
+        // Empat tab utama aplikasi.
         JTabbedPane tab = new JTabbedPane();
         tab.addTab("  Kasir  ", new KasirPanel());
         tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel());
         tab.addTab("  Data Produk  ", new ProdukPanel());
+        // Tab khusus JasperReports: laporan tampil di jendela aplikasi, PDF tetap bisa disimpan.
+        tab.addTab("  Laporan  ", new LaporanPanel());
         add(tab, BorderLayout.CENTER);
 
         setSize(1280, 880);

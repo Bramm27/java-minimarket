@@ -93,6 +93,9 @@ transaksi ditolak dan stok tidak berubah.
 
 - Atur rentang tanggal, klik **Cari** untuk memuat sesuai filter; **Semua**
   mereset filter ke seluruh transaksi.
+- **Muat Ulang** membaca kembali daftar transaksi dari database dengan filter
+  yang sedang aktif (tidak mengubah tanggal/no. struk), lalu menempelkan jam
+  pembacaan di footer - berguna kalau ada transaksi baru dari sesi lain.
 - Cari berdasarkan nomor struk atau nama kasir.
 - Footer menampilkan jumlah transaksi dan total omzet sesuai filter.
 - Klik 2x satu baris untuk membuka struk lama (bisa disimpan ulang ke PDF).
@@ -107,16 +110,40 @@ laporan PDF berisi daftar produk dan nilai stoknya.
 
 Data master di sini **bisa diubah (CRUD)**:
 
-- **+ Tambah** membuka form produk baru (kode, nama, kategori, satuan, harga
-  beli, harga jual, stok). Kode harus unik; kalau sudah dipakai, database
-  menolak dan aplikasi menampilkan pesan.
+- **+ Tambah** membuka form produk baru (nama, kategori, satuan, harga beli,
+  harga jual, stok). **Kode produk tidak diisi** - sistem yang membuatnya
+  (P0001, P0002, ...) dari nomor id otomatis database, jadi tidak ada kode
+  kembar yang perlu ditangani.
+- **Kategori** dan **Satuan** dipilih dari dropdown berisi nilai yang sudah ada
+  di database; tinggal pilih, tidak mengetik. Pilihan "(tanpa kategori)" /
+  "(tanpa satuan)" menyimpan kolom kosong.
 - **Ubah** (atau klik 2x satu baris) membuka form yang sudah terisi. Kolom kode
-  dikunci karena dipakai sebagai kunci utama.
+  ditampilkan terkunci karena kode adalah penanda produk.
 - **Hapus** meminta konfirmasi dulu. Riwayat penjualan lama tidak ikut terhapus
   karena struk menyimpan salinan nama & harga saat transaksi dibuat.
 
-Validasi form: kode & nama wajib, maksimal 20 & 120 karakter, harga jual > 0,
-harga beli dan stok tidak boleh negatif. Harga boleh ditulis `12.500`.
+Validasi form: nama wajib, maksimal 120 karakter, harga jual > 0, harga beli
+dan stok tidak boleh negatif. Harga boleh ditulis `12.500`.
+
+### Tab Laporan (JasperReports di dalam aplikasi)
+
+Tab khusus laporan: hasil JasperReports **ditampilkan langsung di jendela
+aplikasi** (memakai `JRViewer` bawaan JasperReports), jadi tidak perlu membuka
+PDF dulu untuk melihat isinya.
+
+- Pilih **Jenis laporan**: `Laporan Penjualan` (per periode) atau
+  `Laporan Stok Produk` (seluruh produk). Pemilih tanggal hanya aktif untuk
+  laporan penjualan.
+- **Tampilkan** — isi laporan dari database lalu gambar halamannya di panel.
+  Bilah alat di atas halaman punya navigasi halaman, zoom, dan tombol cetak.
+- **Simpan PDF** — simpan laporan yang sedang tampil sebagai berkas PDF
+  (bawaan `laporan/laporan-penjualan-<tanggal>.pdf` atau
+  `laporan/laporan-stok-<tanggal>.pdf`; lokasi boleh diubah).
+- **Buka PDF** — buka berkas PDF terakhir dengan aplikasi PDF bawaan sistem.
+
+Tombol **Cetak Laporan PDF** di tab Riwayat dan **Cetak Laporan Stok** di tab
+Data Produk tetap ada dan tetap menulis PDF seperti sebelumnya; keduanya kini
+memakai jalur isi yang sama (`Laporan.isiPenjualan` / `Laporan.isiStok`).
 
 ---
 
@@ -312,12 +339,29 @@ dikosongkan, dialek ditebak otomatis dari awalan URL.
 
 ### 8c. Tabel
 
-- `produk(kode PK, nama, kategori, satuan, harga_beli, harga_jual, stok)`
+- `produk(id PK otomatis, kode UNIQUE, nama, kategori, satuan, harga_beli, harga_jual, stok)`
 - `transaksi(id PK, no_struk UNIQUE, waktu, kasir, metode_bayar, subtotal, diskon, total, bayar, kembali)`
 - `transaksi_detail(id PK, transaksi_id FK, kode, nama, harga, qty, subtotal)`
 
 Header + detail + potong stok disimpan dalam satu transaksi database; kalau
 salah satu gagal, semuanya di-rollback.
+
+**Kode produk dibuat sistem, bukan diketik.** Kolom `id` adalah nomor urut
+otomatis dari database (kunci utama). Saat menambah produk, form tidak meminta
+kode: baris disisipkan dulu, database menerbitkan `id`, lalu aplikasi menulis
+kode final dari nomor itu - `P0001`, `P0002`, dan seterusnya. Produk yang sudah
+ada tetap memakai kodenya yang lama (mis. barcode 13 digit).
+
+Migrasi tabel produk lama (yang masih memakai `kode` sebagai kunci utama)
+dijalankan otomatis saat aplikasi dibuka: `Database.migrasiProdukId()` mengecek
+`information_schema.columns`, dan kalau kolom `id` belum ada menjalankan
+`ALTER TABLE` sesuai dialek (`Sql.MIGRASI_PRODUK_MYSQL` / `_H2` / `_PG`).
+Jadi cukup buka aplikasi sekali - tidak perlu menjalankan SQL manual.
+
+Kolom **kategori** dan **satuan** di form berupa dropdown berisi nilai yang
+sudah ada di tabel produk (`SELECT DISTINCT kategori/satuan ...`), jadi datanya
+konsisten dan tidak perlu mengetik. Pilihan "(tanpa kategori)"/"(tanpa satuan)"
+menyimpan kolom kosong.
 
 ### 8d. Melihat isi database tanpa aplikasi
 

@@ -309,7 +309,7 @@ def bangun() -> Path:
 
     doc.add_paragraph()
     p = doc.add_paragraph()
-    r = p.add_run("Berkas program: /home/Bram/agent-lab/workspace/01-proyek/java-minimarket")
+    r = p.add_run("Berkas program: /home/Bram/agent-lab/workspace/Kuliah/java-minimarket")
     r.font.size = Pt(9.5)
     r.font.color.rgb = ABU
 

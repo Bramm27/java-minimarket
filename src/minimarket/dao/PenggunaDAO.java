@@ -116,8 +116,16 @@ public class PenggunaDAO {
     /** Insert satu akun (dipakai tambah() dan tanamOwnerAwal()). */
     private Pengguna simpan(String username, String nama, String peran, String sandi)
             throws SQLException {
-        String user = username == null ? "" : username.strip();
-        String namaBersih = nama == null ? "" : nama.strip();
+        String salahUser = Pengguna.periksaUsername(username);
+        if (salahUser != null) {
+            throw new IllegalArgumentException(salahUser);
+        }
+        String salahNama = Pengguna.periksaNama(nama);
+        if (salahNama != null) {
+            throw new IllegalArgumentException(salahNama);
+        }
+        String user = username.strip();
+        String namaBersih = nama.strip();
         try (Connection c = Database.connect();
              PreparedStatement ps = c.prepareStatement(Sql.PENGGUNA_TAMBAH,
                      new String[]{"id"})) {
@@ -139,15 +147,25 @@ public class PenggunaDAO {
     }
 
     /**
-     * Ubah username & nama akun.
+     * Ubah username & nama akun. Aturan username/nama diperiksa lagi di sini
+     * (bukan hanya di form) supaya tidak bisa dilewati dari jalur lain.
      *
      * @return false kalau akun sudah tidak ada (mis. dihapus manual di database)
+     * @throws IllegalArgumentException kalau username/nama melanggar aturan
      */
     public boolean ubah(long id, String username, String nama) throws SQLException {
+        String salahUser = Pengguna.periksaUsername(username);
+        if (salahUser != null) {
+            throw new IllegalArgumentException(salahUser);
+        }
+        String salahNama = Pengguna.periksaNama(nama);
+        if (salahNama != null) {
+            throw new IllegalArgumentException(salahNama);
+        }
         try (Connection c = Database.connect();
              PreparedStatement ps = c.prepareStatement(Sql.PENGGUNA_UBAH)) {
-            ps.setString(1, username == null ? "" : username.strip());
-            ps.setString(2, nama == null ? "" : nama.strip());
+            ps.setString(1, username.strip());
+            ps.setString(2, nama.strip());
             ps.setLong(3, id);
             return ps.executeUpdate() > 0;
         }

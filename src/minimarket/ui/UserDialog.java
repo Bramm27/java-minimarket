@@ -134,7 +134,7 @@ public class UserDialog extends JDialog {
     }
 
     /**
-     * Validasi isian lalu bentuk {@link Hasil}.
+     * Periksa isian lalu bentuk {@link Hasil}.
      * Kalau ada yang salah, pesan ditampilkan dan dialog tetap terbuka.
      */
     private void simpan() {
@@ -143,18 +143,16 @@ public class UserDialog extends JDialog {
         String sandi = new String(sandiField.getPassword());
         String ulangi = new String(ulangiField.getPassword());
 
-        // 1) Username: wajib, 3-40 karakter, tanpa spasi.
-        if (user.length() < 3 || user.length() > 40) {
-            pesan("Username harus 3-40 karakter.");
+        // 1) Username: 3-40 karakter, tanpa spasi, tanpa angka.
+        String salahUser = Pengguna.periksaUsername(user);
+        if (salahUser != null) {
+            pesan(salahUser);
             return;
         }
-        if (user.contains(" ")) {
-            pesan("Username tidak boleh mengandung spasi.");
-            return;
-        }
-        // 2) Nama: wajib, maksimal 80 karakter (panjang kolom).
-        if (nama.isEmpty() || nama.length() > 80) {
-            pesan("Nama wajib diisi, maksimal 80 karakter.");
+        // 2) Nama lengkap: wajib, maksimal 80 karakter, tanpa angka.
+        String salahNama = Pengguna.periksaNama(nama);
+        if (salahNama != null) {
+            pesan(salahNama);
             return;
         }
         // 3) Sandi: wajib saat tambah; opsional saat ubah (kosong = tetap).

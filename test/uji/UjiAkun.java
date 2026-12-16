@@ -72,11 +72,55 @@ public final class UjiAkun {
         // ---- 6. TIDAK BISA MENAMBAH OWNER BARU ----
         boolean ditolak = false;
         try {
-            dao.tambah(AWALAN + "owner2", "Owner Palsu", Pengguna.OWNER, SANDI);
+            dao.tambah(AWALAN + "ownerkedua", "Owner Palsu", Pengguna.OWNER, SANDI);
         } catch (IllegalArgumentException ex) {
             ditolak = true;
         }
         cek("menambah owner ditolak", ditolak, "owner baru malah dibuat");
+
+        // ---- 6b. USERNAME & NAMA TIDAK BOLEH BERISI ANGKA ----
+        boolean userAngkaDitolak = false;
+        String pesanUserAngka = "";
+        try {
+            dao.tambah(AWALAN + "kasir1", "Kasir Angka", Pengguna.KASIR, SANDI);
+        } catch (IllegalArgumentException ex) {
+            userAngkaDitolak = true;
+            pesanUserAngka = ex.getMessage();
+        }
+        cek("username berangka ditolak", userAngkaDitolak, "username berangka diterima");
+        cek("pesan username berangka jelas",
+                pesanUserAngka.toLowerCase().contains("angka"), "pesan=" + pesanUserAngka);
+
+        boolean namaAngkaDitolak = false;
+        String pesanNamaAngka = "";
+        try {
+            dao.tambah(AWALAN + "kasirnama", "Kasir 2", Pengguna.KASIR, SANDI);
+        } catch (IllegalArgumentException ex) {
+            namaAngkaDitolak = true;
+            pesanNamaAngka = ex.getMessage();
+        }
+        cek("nama lengkap berangka ditolak", namaAngkaDitolak, "nama berangka diterima");
+        cek("pesan nama berangka jelas",
+                pesanNamaAngka.toLowerCase().contains("angka"), "pesan=" + pesanNamaAngka);
+
+        boolean ubahAngkaDitolak = false;
+        try {
+            dao.ubah(kasir.id(), AWALAN + "kasir9", "Kasir Uji");
+        } catch (IllegalArgumentException ex) {
+            ubahAngkaDitolak = true;
+        }
+        cek("ubah ke username berangka ditolak", ubahAngkaDitolak, "ubah diterima");
+
+        boolean ubahNamaAngkaDitolak = false;
+        try {
+            dao.ubah(kasir.id(), AWALAN + "kasir", "Kasir Uji 3");
+        } catch (IllegalArgumentException ex) {
+            ubahNamaAngkaDitolak = true;
+        }
+        cek("ubah ke nama berangka ditolak", ubahNamaAngkaDitolak, "ubah diterima");
+        cek("nama lama tetap dipakai setelah ubah ditolak",
+                "Kasir Uji".equals(dao.masuk(userKasir, SANDI).pengguna().nama()),
+                "nama berubah walau ditolak");
 
         // ---- 7. USERNAME KEMBAR DITOLAK DENGAN PESAN RAMAH ----
         boolean kembar = false;

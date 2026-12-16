@@ -72,15 +72,16 @@ public class MainFrame extends JFrame {
         JTabbedPane tab = new JTabbedPane();
         if (pengguna.owner()) {
             // Owner: semua tab kecuali Kasir.
-            tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel());
-            tab.addTab("  Data Produk  ", new ProdukPanel());
+            tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel(true));
+            tab.addTab("  Data Produk  ", new ProdukPanel(true));
             tab.addTab("  Laporan  ", new LaporanPanel());
             tab.addTab("  Data User  ", new UserPanel(pengguna, this::akunSayaBerubah));
         } else {
             // Kasir: hanya transaksi penjualan + riwayat + data produk.
+            // Argumen false = tanpa tombol cetak laporan (laporan khusus owner).
             tab.addTab("  Kasir  ", new KasirPanel(pengguna.nama()));
-            tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel());
-            tab.addTab("  Data Produk  ", new ProdukPanel());
+            tab.addTab("  Riwayat Transaksi  ", new RiwayatPanel(false));
+            tab.addTab("  Data Produk  ", new ProdukPanel(false));
         }
         return tab;
     }

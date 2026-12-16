@@ -69,8 +69,24 @@ public class ProdukPanel extends JPanel {
     /** Penjaga saat dropdown kategori sedang diisi ulang (cegah saring berulang). */
     private boolean sedangIsiKategori;
 
+    /**
+     * True kalau akun yang login boleh mencetak laporan stok (owner).
+     * Kasir tidak diberi tombolnya, karena laporan memuat nilai beli/jual stok.
+     */
+    private final boolean bolehLaporan;
+
     /** Rakit panel (baris cari di atas, tabel di tengah, ringkasan di bawah) lalu muat data. */
     public ProdukPanel() {
+        this(true);
+    }
+
+    /**
+     * @param bolehLaporan true hanya untuk owner. Kasir tetap bisa melihat,
+     *                     menambah, mengubah, dan menghapus produk, tetapi
+     *                     tidak diberi tombol cetak laporan stok.
+     */
+    public ProdukPanel(boolean bolehLaporan) {
+        this.bolehLaporan = bolehLaporan;
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setBackground(Theme.ABU_MUDA);
@@ -115,10 +131,13 @@ public class ProdukPanel extends JPanel {
         btnHapus.addActionListener(e -> hapusProduk());
         atas.add(btnHapus);
 
-        // Cetak laporan stok (PDF, JasperReports).
-        JButton btnLaporan = Theme.tombolUtama("Cetak Laporan Stok");
-        btnLaporan.addActionListener(e -> cetakLaporan());
-        atas.add(btnLaporan);
+        // Cetak laporan stok (PDF, JasperReports) - hanya untuk owner.
+        if (bolehLaporan) {
+            JButton btnLaporan = Theme.tombolUtama("Cetak Laporan Stok");
+            btnLaporan.setToolTipText("Cetak laporan stok (khusus owner)");
+            btnLaporan.addActionListener(e -> cetakLaporan());
+            atas.add(btnLaporan);
+        }
 
         add(atas, BorderLayout.NORTH);
         // Tabel produk + lebar kolom.
@@ -399,8 +418,14 @@ public class ProdukPanel extends JPanel {
         JOptionPane.showMessageDialog(this, pesan, "Informasi", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    /** Cetak laporan stok seluruh produk (PDF, JasperReports). */
+    /** Cetak laporan stok seluruh produk (PDF, JasperReports) - khusus owner. */
     private void cetakLaporan() {
+        if (!bolehLaporan) {                       // penjagaan kedua: kasir tidak boleh
+            JOptionPane.showMessageDialog(this,
+                    "Cetak laporan hanya untuk akun owner.",
+                    "Tidak diizinkan", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         try {
             java.nio.file.Path pdf = Laporan.cetakStok();
             JOptionPane.showMessageDialog(this, "Laporan stok PDF dibuat:\n" + pdf,

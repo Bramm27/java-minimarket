@@ -179,6 +179,12 @@ Tab yang terbuka mengikuti peran:
 | Data Produk | ✅ | ✅ |
 | Laporan | ❌ | ✅ |
 | Data User | ❌ | ✅ |
+| Tombol **Cetak Laporan PDF** (Riwayat) & **Cetak Laporan Stok** (Data Produk) | ❌ | ✅ |
+
+Kasir tetap bisa melihat riwayat transaksi, membuka/mencetak ulang **struk**
+satu transaksi, dan mengelola data produk; yang tidak diberikan adalah cetak
+**laporan** (rekap omzet / nilai stok). Tombolnya tidak dibangun untuk kasir,
+dan method cetaknya juga menolak kalau dipanggil dari peran kasir.
 
 Tombol **Logout** di header (tersedia untuk kedua peran) menutup jendela lalu
 memunculkan form login lagi, jadi pergantian kasir tidak perlu menutup

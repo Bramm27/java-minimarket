@@ -68,7 +68,23 @@ public class RiwayatPanel extends JPanel {
     private List<Transaksi> data = List.of();
 
     /** Rakit panel (filter di atas, tabel di tengah, ringkasan di bawah) lalu muat data. */
+    /**
+     * True kalau akun yang login boleh mencetak laporan penjualan (owner).
+     * Kasir tidak diberi tombolnya, karena laporan berisi rekap omzet.
+     */
+    private final boolean bolehLaporan;
+
+    /** Panel untuk pengguna yang boleh mencetak laporan (dipakai uji/harness). */
     public RiwayatPanel() {
+        this(true);
+    }
+
+    /**
+     * @param bolehLaporan true hanya untuk owner; kasir tetap bisa melihat
+     *                     riwayat dan membuka struk, tetapi tanpa cetak laporan
+     */
+    public RiwayatPanel(boolean bolehLaporan) {
+        this.bolehLaporan = bolehLaporan;
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setBackground(Theme.ABU_MUDA);
@@ -154,9 +170,13 @@ public class RiwayatPanel extends JPanel {
         p.add(btnStruk);
 
         // Cetak laporan penjualan PDF sesuai rentang tanggal yang aktif.
-        JButton btnLaporan = Theme.tombolUtama("Cetak Laporan PDF");
-        btnLaporan.addActionListener(e -> cetakLaporan());
-        p.add(btnLaporan);
+        // Tombol ini HANYA untuk owner: kasir tidak boleh mencetak laporan.
+        if (bolehLaporan) {
+            JButton btnLaporan = Theme.tombolUtama("Cetak Laporan PDF");
+            btnLaporan.setToolTipText("Cetak laporan penjualan (khusus owner)");
+            btnLaporan.addActionListener(e -> cetakLaporan());
+            p.add(btnLaporan);
+        }
 
         return p;
     }
@@ -257,6 +277,12 @@ public class RiwayatPanel extends JPanel {
      * sedang dipakai di filter, lalu tampilkan lokasi berkasnya.
      */
     private void cetakLaporan() {
+        if (!bolehLaporan) {                       // penjagaan kedua: kasir tidak boleh
+            JOptionPane.showMessageDialog(this,
+                    "Cetak laporan hanya untuk akun owner.",
+                    "Tidak diizinkan", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         try {
             java.nio.file.Path pdf = Laporan.cetakPenjualan(tanggal(spDari), tanggal(spSampai));
             JOptionPane.showMessageDialog(this, "Laporan PDF dibuat:\n" + pdf,

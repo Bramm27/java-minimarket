@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.BorderFactory;
@@ -39,6 +40,13 @@ public class ProdukPanel extends JPanel {
     private final JTextField cariField = new JTextField();                          // kata kunci
     private final JLabel lblInfo = Theme.label("", Theme.SUBJUDUL, Theme.HIJAU_TUA); // ringkasan bawah
 
+    /** Teks pilihan dropdown kategori untuk "tampilkan semua kategori". */
+    private static final String SEMUA_KATEGORI = "(semua kategori)";
+
+    /** Dropdown saring kategori: mengubah isi tabel tanpa memuat ulang database. */
+    private final javax.swing.JComboBox<String> saringKategori =
+            new javax.swing.JComboBox<>();
+
     /** Model tabel produk; sel tidak boleh diedit (ubah lewat dialog). */
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[]{"Kode", "Nama Barang", "Kategori", "Satuan", "Harga Beli", "Harga Jual", "Stok"}, 0) {
@@ -51,6 +59,15 @@ public class ProdukPanel extends JPanel {
 
     /** Hasil query terakhir; dipakai memetakan baris tabel ke objek Produk. */
     private List<Produk> data = List.of();
+
+    /**
+     * Baris yang SEDANG ditampilkan (hasil saring kategori atas {@link #data}).
+     * Terpisah dari {@code data} supaya memilih kategori tidak perlu query ulang.
+     */
+    private List<Produk> tampil = List.of();
+
+    /** Penjaga saat dropdown kategori sedang diisi ulang (cegah saring berulang). */
+    private boolean sedangIsiKategori;
 
     /** Rakit panel (baris cari di atas, tabel di tengah, ringkasan di bawah) lalu muat data. */
     public ProdukPanel() {
@@ -73,10 +90,19 @@ public class ProdukPanel extends JPanel {
         JButton btnMuat = Theme.tombolBiasa("Muat Ulang");
         btnMuat.addActionListener(e -> {
             cariField.setText("");       // reset filter -> tampil semua
+            saringKategori.setSelectedIndex(0);
             muat();
         });
         atas.add(btnMuat);
         cariField.addActionListener(e -> muat());   // Enter = cari
+
+        // Saring per kategori: mengubah isi tabel seketika, tanpa memuat ulang
+        // dari database (data yang sudah dibaca disaring di memori).
+        atas.add(Theme.label("Kategori", Theme.BODY, Theme.TEKS));
+        saringKategori.setPreferredSize(new Dimension(170, 28));
+        saringKategori.setToolTipText("Tampilkan produk dari satu kategori saja");
+        saringKategori.addActionListener(e -> terapkanSaring());
+        atas.add(saringKategori);
 
         // Tombol CRUD data master.
         JButton btnTambah = Theme.tombolUtama("+ Tambah");
@@ -128,26 +154,96 @@ public class ProdukPanel extends JPanel {
     }
 
     /**
-     * Muat data produk ke tabel. Kalau kolom cari diisi, tampilkan hasil
-     * pencarian nama (maks 500); kalau kosong, tampilkan semua produk.
-     * Sekaligus menghitung total stok untuk ringkasan di bawah.
+     * Muat data produk dari database (semua, atau hasil pencarian nama kalau
+     * kolom cari diisi), lalu perbarui pilihan kategori dan isi tabel.
+     *
+     * Penyaringan kategori TIDAK query ulang: dilakukan di {@link #terapkanSaring()}
+     * atas hasil yang sudah dibaca, jadi memilih kategori terasa seketika.
      */
     private void muat() {
         try {
             String kata = cariField.getText().strip();
             data = kata.isEmpty() ? dao.semua() : dao.cariNama(kata, 500);
-            model.setRowCount(0);
-            int totalStok = 0;
-            for (Produk p : data) {
-                model.addRow(new Object[]{
-                        p.kode(), p.nama(), p.kategori(), p.satuan(),
-                        Rupiah.angka(p.hargaBeli()), Rupiah.angka(p.hargaJual()), p.stok()});
-                totalStok += p.stok();
-            }
-            lblInfo.setText(data.size() + " produk   |   total stok " + Rupiah.angka(totalStok) + " pcs");
+            isiPilihanKategori();
+            terapkanSaring();
         } catch (SQLException ex) {
             gagalMuat(ex);
         }
+    }
+
+    /**
+     * Isi dropdown saring dengan kategori yang benar-benar ada pada hasil
+     * pembacaan terakhir (bukan seluruh isi tabel), supaya tidak ada pilihan
+     * kosong. Pilihan yang sedang aktif dipertahankan kalau masih tersedia.
+     *
+     * Flag {@code sedangIsiKategori} mencegah listener dropdown ikut menyaring
+     * di tengah proses pengisian.
+     */
+    private void isiPilihanKategori() {
+        sedangIsiKategori = true;
+        try {
+            Object dipilih = saringKategori.getSelectedItem();
+            saringKategori.removeAllItems();
+            saringKategori.addItem(SEMUA_KATEGORI);
+
+            List<String> kategori = new ArrayList<>();
+            for (Produk p : data) {
+                String k = p.kategori() == null ? "" : p.kategori().strip();
+                if (!k.isEmpty() && !kategori.contains(k)) {
+                    kategori.add(k);
+                }
+            }
+            kategori.sort(String.CASE_INSENSITIVE_ORDER);   // A-Z biar mudah dicari
+            for (String k : kategori) {
+                saringKategori.addItem(k);
+            }
+
+            // Kembalikan pilihan sebelumnya kalau kategorinya masih ada.
+            if (dipilih != null) {
+                for (int i = 0; i < saringKategori.getItemCount(); i++) {
+                    if (saringKategori.getItemAt(i).equals(dipilih)) {
+                        saringKategori.setSelectedIndex(i);
+                        return;
+                    }
+                }
+            }
+            saringKategori.setSelectedIndex(0);              // "(semua kategori)"
+        } finally {
+            sedangIsiKategori = false;
+        }
+    }
+
+    /**
+     * Saring {@link #data} menurut kategori terpilih lalu isi tabel + ringkasan
+     * bawah. Dipanggil saat dropdown kategori berubah dan setelah data dimuat.
+     */
+    private void terapkanSaring() {
+        if (sedangIsiKategori) {
+            return;                                          // sedang mengisi pilihan
+        }
+        Object pilihan = saringKategori.getSelectedItem();
+        String kategori = pilihan == null ? SEMUA_KATEGORI : pilihan.toString();
+        boolean semua = SEMUA_KATEGORI.equals(kategori);
+
+        tampil = new ArrayList<>();
+        for (Produk p : data) {
+            String k = p.kategori() == null ? "" : p.kategori().strip();
+            if (semua || k.equalsIgnoreCase(kategori)) {
+                tampil.add(p);
+            }
+        }
+
+        model.setRowCount(0);
+        int totalStok = 0;
+        for (Produk p : tampil) {
+            model.addRow(new Object[]{
+                    p.kode(), p.nama(), p.kategori(), p.satuan(),
+                    Rupiah.angka(p.hargaBeli()), Rupiah.angka(p.hargaJual()), p.stok()});
+            totalStok += p.stok();
+        }
+        lblInfo.setText(tampil.size() + " produk"
+                + (semua ? "" : " kategori " + kategori)
+                + "   |   total stok " + Rupiah.angka(totalStok) + " pcs");
     }
 
     /** Penanganan eror untuk muat(). */
@@ -287,10 +383,10 @@ public class ProdukPanel extends JPanel {
     /** Produk pada baris yang sedang dipilih; null kalau tidak ada pilihan. */
     private Produk produkTerpilih() {
         int row = tabel.getSelectedRow();
-        if (row < 0 || row >= data.size()) {
+        if (row < 0 || row >= tampil.size()) {
             return null;
         }
-        return data.get(row);
+        return tampil.get(row);
     }
 
     /** Ambil Frame induk untuk penempatan dialog; null kalau tidak ada. */

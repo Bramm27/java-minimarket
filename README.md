@@ -105,7 +105,14 @@ transaksi ditolak dan stok tidak berubah.
 ### Tab Data Produk
 
 Daftar 140 produk: kode, nama, kategori, satuan, harga beli, harga jual, stok.
-Ada kolom pencarian dan total nilai stok. Tombol **Cetak Laporan Stok** membuat
+Ada kolom pencarian dan **dropdown saring Kategori** di baris atas: pilih satu
+kategori untuk menampilkan produk kategori itu saja (pilihan "(semua kategori)"
+untuk kembali ke semuanya). Penyaringan dilakukan di memori atas data yang sudah
+dimuat, jadi tidak query ulang ke database; angka di bawah ikut menyesuaikan
+(`3 produk kategori BERAS | total stok 68 pcs`). Tombol **Muat Ulang**
+mengembalikan pencarian dan kategori ke keadaan awal.
+
+Ada total nilai stok. Tombol **Cetak Laporan Stok** membuat
 laporan PDF berisi daftar produk dan nilai stoknya.
 
 Data master di sini **bisa diubah (CRUD)**:

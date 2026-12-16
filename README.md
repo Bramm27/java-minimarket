@@ -145,6 +145,57 @@ Tombol **Cetak Laporan PDF** di tab Riwayat dan **Cetak Laporan Stok** di tab
 Data Produk tetap ada dan tetap menulis PDF seperti sebelumnya; keduanya kini
 memakai jalur isi yang sama (`Laporan.isiPenjualan` / `Laporan.isiStok`).
 
+### Login & hak akses (owner / kasir)
+
+Aplikasi meminta login sebelum jendela utama terbuka. Akun disimpan di tabel
+`pengguna`; **sandi tidak disimpan apa adanya** — yang tersimpan hanya hash
+PBKDF2 + garam acak per akun (`util/Sandi.java`), jadi isi tabel tidak
+membocorkan sandi.
+
+Akun owner pertama dibuat otomatis saat pertama kali dijalankan (tabel pengguna
+masih kosong):
+
+```
+username : owner
+sandi    : owner123
+```
+
+Sandi itu **wajib diganti**: tab Data User → pilih akun `owner` → **Ubah** →
+isi kolom sandi baru.
+
+Tab yang terbuka mengikuti peran:
+
+| Tab | Kasir | Owner |
+|---|---|---|
+| Kasir | ✅ | ❌ (sengaja tidak diberi) |
+| Riwayat Transaksi | ✅ | ✅ |
+| Data Produk | ✅ | ✅ |
+| Laporan | ❌ | ✅ |
+| Data User | ❌ | ✅ |
+
+Tombol **Logout** di header (tersedia untuk kedua peran) menutup jendela lalu
+memunculkan form login lagi, jadi pergantian kasir tidak perlu menutup
+aplikasi. Nama kasir pada tab Kasir diisi otomatis dari akun yang login dan
+kolomnya dikunci.
+
+### Tab Data User (khusus owner)
+
+- **+ Tambah Kasir** — membuat akun baru; peran selalu **kasir**. Aplikasi tidak
+  punya jalan membuat owner kedua (akun owner hanya ditanam sekali oleh
+  `Database` saat tabel masih kosong).
+- **Ubah** — mengubah username/nama, dan mereset sandi kalau kolom sandi diisi
+  (kosongkan kalau tidak diganti). Owner boleh mengubah akunnya sendiri.
+- **Aktif / Nonaktif** — menonaktifkan kasir yang berhenti. Tiga penjagaan:
+  akun sendiri tidak bisa dinonaktifkan, owner aktif terakhir tidak bisa
+  dinonaktifkan, dan selalu lewat konfirmasi.
+- Akun **tidak bisa dihapus** (tidak ada tombol Hapus): riwayat transaksi lama
+  tetap butuh nama kasirnya.
+
+Kalau sandi owner lupa: hash tidak bisa dibalik. Reset dengan menghentikan
+aplikasi lalu menjalankan `DELETE FROM pengguna WHERE peran = 'owner';` —
+saat aplikasi dijalankan lagi, akun `owner/owner123` ditanam ulang. Sebaiknya
+buat kasir baru dan simpan sandinya di tempat aman setelah itu.
+
 ---
 
 ## 4. Struk PDF
@@ -206,6 +257,9 @@ java -cp "lib/*:out" uji.UjiPdf
 
 # uji CRUD data master produk (tambah/ubah/hapus, bersih-bersih sendiri)
 java -cp "lib/*:out" uji.UjiCrud
+
+# uji akun & login: hash sandi, role, akun nonaktif, larangan tambah owner
+java -cp "lib/*:out" uji.UjiAkun
 ```
 
 Catatan: `uji.UjiTepi` menulis data uji ke database yang sedang dipakai.
@@ -342,6 +396,7 @@ dikosongkan, dialek ditebak otomatis dari awalan URL.
 - `produk(id PK otomatis, kode UNIQUE, nama, kategori, satuan, harga_beli, harga_jual, stok)`
 - `transaksi(id PK, no_struk UNIQUE, waktu, kasir, metode_bayar, subtotal, diskon, total, bayar, kembali)`
 - `transaksi_detail(id PK, transaksi_id FK, kode, nama, harga, qty, subtotal)`
+- `pengguna(id PK, username UNIQUE, nama, peran, sandi_hash, aktif, dibuat)` — akun login; `peran` = `owner`/`kasir`, sandi disimpan sebagai hash PBKDF2
 
 Header + detail + potong stok disimpan dalam satu transaksi database; kalau
 salah satu gagal, semuanya di-rollback.

@@ -58,7 +58,7 @@ public class KasirPanel extends JPanel {
     // ------- Komponen input -------
     private final JTextField kodeField = new JTextField();                       // kode/barcode
     private final JSpinner qtySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 99, 1)); // qty 1..99
-    private final JTextField kasirField = new JTextField("Siti");                // nama kasir
+    private final JTextField kasirField = new JTextField();                      // nama kasir (dari akun login)
 
     /** Model tabel keranjang; sel tidak boleh diedit langsung. */
     private final DefaultTableModel modelKeranjang = new DefaultTableModel(
@@ -87,9 +87,21 @@ public class KasirPanel extends JPanel {
 
     /** Rakit panel, pasang listener, dan atur aksi Enter/tombol. */
     public KasirPanel() {
+        this("Kasir");                     // dipakai uji/harness: nama kasir umum
+    }
+
+    /**
+     * Panel kasir untuk akun yang sedang login.
+     *
+     * @param namaKasir nama orang yang tampil di kolom kasir & struk; kolomnya
+     *                  dikunci supaya tidak bisa diisi nama orang lain
+     */
+    public KasirPanel(String namaKasir) {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setBackground(Theme.ABU_MUDA);
+
+        kasirField.setText(namaKasir == null || namaKasir.isBlank() ? "Kasir" : namaKasir);
 
         add(buatPanelInput(), BorderLayout.NORTH);
         add(buatTengah(), BorderLayout.CENTER);
@@ -131,6 +143,14 @@ public class KasirPanel extends JPanel {
 
         baris.add(Theme.label("Kasir:", Theme.BODY, Theme.TEKS));
         kasirField.setPreferredSize(new Dimension(120, 30));
+        // Nama kasir diambil dari akun yang login, jadi kolomnya dikunci dan
+        // diberi latar abu-abu (setOpaque dulu: Nimbus mengabaikan latar
+        // JTextField yang tidak opaque).
+        kasirField.setEditable(false);
+        kasirField.setOpaque(true);
+        kasirField.setBackground(new Color(0xE4E8E6));
+        kasirField.setForeground(new Color(0x5A6B60));
+        kasirField.setToolTipText("Diisi dari akun yang sedang login");
         baris.add(kasirField);
 
         p.add(baris, BorderLayout.CENTER);

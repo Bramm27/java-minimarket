@@ -36,7 +36,10 @@ public final class UjiTangkap {
         // Buka jendela utama di event-thread Swing, lalu tunggu render selesai.
         final MainFrame[] ref = new MainFrame[1];
         SwingUtilities.invokeAndWait(() -> {
-            MainFrame f = new MainFrame();
+            // Akun contoh khusus tangkapan layar (owner = semua tab tampil).
+            minimarket.model.Pengguna uji = new minimarket.model.Pengguna(
+                    0L, "uji-tangkap", "Uji Tangkap", minimarket.model.Pengguna.OWNER, true);
+            MainFrame f = new MainFrame(uji, null);
             f.setVisible(true);
             ref[0] = f;
         });

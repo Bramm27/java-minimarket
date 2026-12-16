@@ -13,7 +13,10 @@ import java.awt.*;
 public class UjiUkuran {
     public static void main(String[] a) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            JFrame f = new minimarket.ui.MainFrame();
+            // Akun contoh: kasir (tab Kasir wajib ada untuk uji ukuran panel).
+            minimarket.model.Pengguna uji = new minimarket.model.Pengguna(
+                    0L, "uji-ukuran", "Uji Ukuran", minimarket.model.Pengguna.KASIR, true);
+            JFrame f = new minimarket.ui.MainFrame(uji, null);
             f.setVisible(true);
             // Cari tab pane, lalu telusuri isi tab Kasir.
             JTabbedPane tab = null;

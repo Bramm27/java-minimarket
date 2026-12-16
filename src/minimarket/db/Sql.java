@@ -206,6 +206,64 @@ public final class Sql {
      */
     public static final String PRODUK_HAPUS = "DELETE FROM produk WHERE kode = ?";
 
+    // ---- DDL: tabel pengguna (akun login aplikasi) ----
+
+    /**
+     * Tabel akun login. Sandi TIDAK disimpan apa adanya: yang disimpan hanya
+     * hash PBKDF2 (lihat util/Sandi.java), jadi isi tabel ini tidak
+     * membocorkan sandi walau database dibaca orang lain.
+     *
+     * peran = "owner" (akses hampir semua tab) atau "kasir" (hanya tab kasir).
+     * aktif = false berarti akun dinonaktifkan owner (tidak bisa login).
+     */
+    public static final String DDL_PENGGUNA = """
+        CREATE TABLE IF NOT EXISTS pengguna (
+            id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+            username   VARCHAR(40) NOT NULL UNIQUE,
+            nama       VARCHAR(80) NOT NULL,
+            peran      VARCHAR(10) NOT NULL,
+            sandi_hash VARCHAR(200) NOT NULL,
+            aktif      BOOLEAN NOT NULL DEFAULT TRUE,
+            dibuat     TIMESTAMP NOT NULL
+        )
+        """;
+
+    /** Jumlah akun; dipakai untuk menanam akun owner pertama kali. */
+    public static final String HITUNG_PENGGUNA = "SELECT COUNT(*) FROM pengguna";
+
+    /** Kolom pengguna untuk SELECT (tanpa hash sandi). */
+    public static final String PENGGUNA_KOLOM = "id, username, nama, peran, aktif";
+
+    /** Semua akun, diurutkan owner dulu lalu username. */
+    public static final String PENGGUNA_SEMUA =
+            "SELECT " + PENGGUNA_KOLOM + " FROM pengguna ORDER BY peran, username";
+
+    /** Cari akun berdasarkan username (tanpa beda huruf besar/kecil), termasuk hash sandi. */
+    public static final String PENGGUNA_CARI_USERNAME =
+            "SELECT " + PENGGUNA_KOLOM + ", sandi_hash FROM pengguna "
+            + "WHERE LOWER(username) = LOWER(?)";
+
+    /** Tambah akun baru (dipakai owner dari tab Data User). */
+    public static final String PENGGUNA_TAMBAH =
+            "INSERT INTO pengguna (username, nama, peran, sandi_hash, aktif, dibuat) "
+            + "VALUES (?,?,?,?,?,?)";
+
+    /** Ubah username & nama akun. */
+    public static final String PENGGUNA_UBAH =
+            "UPDATE pengguna SET username = ?, nama = ? WHERE id = ?";
+
+    /** Ganti sandi (hash baru) untuk satu akun. */
+    public static final String PENGGUNA_GANTI_SANDI =
+            "UPDATE pengguna SET sandi_hash = ? WHERE id = ?";
+
+    /** Aktifkan / nonaktifkan akun. */
+    public static final String PENGGUNA_SET_AKTIF =
+            "UPDATE pengguna SET aktif = ? WHERE id = ?";
+
+    /** Hitung owner yang masih aktif; dipakai supaya owner terakhir tidak bisa dinonaktifkan. */
+    public static final String PENGGUNA_HITUNG_OWNER_AKTIF =
+            "SELECT COUNT(*) FROM pengguna WHERE peran = 'owner' AND aktif = TRUE";
+
     // ---- DML: tabel transaksi ----
 
     public static final String TRX_SIMPAN = """
@@ -264,6 +322,13 @@ public final class Sql {
     public static final String UJI_TRX_HAPUS_AWALAN =
             "DELETE FROM transaksi WHERE no_struk LIKE ?";
 
+    /**
+     * Hapus akun berdasarkan awalan username. HANYA untuk berkas uji: aplikasi
+     * sendiri tidak punya operasi hapus akun (akun dinonaktifkan, bukan dihapus).
+     */
+    public static final String UJI_PENGGUNA_HAPUS =
+            "DELETE FROM pengguna WHERE username LIKE ?";
+
     // =====================================================================
     // ========================= ERROR HANDLING ============================
     // =====================================================================
@@ -288,7 +353,7 @@ public final class Sql {
         }
         // Pelanggaran keunikan / kunci utama (H2 23505, MySQL 1062, PostgreSQL 23505).
         if (state.equals("23505") || kode == 1062) {
-            return "Data sudah ada (nomor struk atau kode produk kembar).";
+            return "Data sudah ada (username, nomor struk, atau kode produk kembar).";
         }
         // Pelanggaran foreign key.
         if (state.equals("23506") || kode == 1452) {

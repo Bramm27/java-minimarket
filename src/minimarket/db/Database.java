@@ -13,6 +13,8 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
+import minimarket.dao.PenggunaDAO;
+
 /**
  * Koneksi database + inisialisasi skema + impor dataset.
  *
@@ -50,10 +52,12 @@ public final class Database {
                 st.execute(Sql.DDL_PRODUK);                 // tabel produk
                 st.execute(Sql.DDL_TRANSAKSI);              // tabel transaksi
                 st.execute(Sql.DDL_TRANSAKSI_DETAIL);       // tabel rincian
+                st.execute(Sql.DDL_PENGGUNA);                // tabel akun login
                 migrasiProdukId(st);                        // produk lama -> kolom id
                 buatIndeks(st);                             // indeks pencarian
             }
             importDatasetBilaKosong();
+            tanamOwnerBilaKosong();
             siap = true;
             // Tampilkan backend yang benar-benar dipakai - memudahkan memastikan
             // aplikasi tersambung ke H2 atau ke server MariaDB/MySQL.
@@ -62,6 +66,24 @@ public final class Database {
         } catch (Exception e) {
             throw new IllegalStateException("Gagal menyiapkan database: " + Sql.pesanRamah(e), e);
         }
+    }
+
+    /**
+     * Tanam akun owner pertama kalau tabel pengguna masih kosong.
+     *
+     * Ini SATU-SATUNYA jalan membuat akun owner: aplikasi (tab Data User)
+     * hanya boleh menambah akun kasir. Tanpa akun owner, tidak ada yang bisa
+     * mengelola akun, jadi akun awal ini wajib ada. Sandi bawaannya diminta
+     * segera diganti lewat tab Data User (Ubah akun sendiri).
+     */
+    private static void tanamOwnerBilaKosong() throws SQLException {
+        PenggunaDAO dao = new PenggunaDAO();
+        if (dao.hitungSemua() > 0) {
+            return;                              // sudah ada akun, tidak perlu apa-apa
+        }
+        dao.tanamOwnerAwal("owner", "Pemilik Toko", "owner123");
+        System.out.println("Akun owner awal dibuat: username 'owner', sandi 'owner123'"
+                + " - segera ganti lewat tab Data User.");
     }
 
     /**

@@ -158,28 +158,65 @@ public class ProdukPanel extends JPanel {
 
     /**
      * Buka form tambah produk. Kalau disimpan, produk dikirim ke database lalu
-     * tabel dimuat ulang dan baris baru disorot.
+     * tabel dimuat ulang dan baris baru disorot. Kode produk dibuat sistem,
+     * jadi yang dicatat di pesan info adalah kode hasil dari DAO.
      */
     private void tambahProduk() {
-        ProdukDialog dlg = new ProdukDialog(jendela(), null);
+        ProdukDialog dlg = new ProdukDialog(jendela(), null, kategoriTersedia(), satuanTersedia());
         dlg.setVisible(true);
         Produk baru = dlg.hasil();
         if (baru == null) {
             return;                       // dibatalkan / validasi gagal
         }
         try {
-            dao.tambah(baru);
+            String kodeBaru = dao.tambah(baru);
             muat();
-            lblInfo.setText("Produk " + baru.kode() + " ditambahkan. " + lblInfo.getText());
+            lblInfo.setText("Produk " + kodeBaru + " ditambahkan. " + lblInfo.getText());
         } catch (SQLException ex) {
             gagalTambah(baru, ex);
         }
     }
 
-    /** Penanganan eror untuk tambahProduk(). */
+    /**
+     * Daftar kategori yang sudah ada, untuk isi dropdown di form. Kalau
+     * pembacaan gagal (mis. server database mati), dropdown dibuka dengan
+     * pilihan "(tanpa kategori)" saja supaya form tetap bisa dipakai.
+     */
+    private List<String> kategoriTersedia() {
+        return amanDibaca(() -> dao.daftarKategori(), "Daftar kategori tidak terbaca: ");
+    }
+
+    /**
+     * Daftar satuan yang sudah ada (pcs, botol, kg, ...), untuk dropdown satuan.
+     * Sama seperti kategori: kalau gagal dibaca, dropdown tetap bisa dibuka.
+     */
+    private List<String> satuanTersedia() {
+        return amanDibaca(() -> dao.daftarSatuan(), "Daftar satuan tidak terbaca: ");
+    }
+
+    /**
+     * Jalankan pembacaan daftar pilihan dropdown; kalau database bermasalah,
+     * tampilkan pesan ramah dan kembalikan daftar kosong (form jangan sampai
+     * gagal dibuka hanya karena daftar pilihan tidak terbaca).
+     */
+    private List<String> amanDibaca(PembacaDaftar baca, String awalanPesan) {
+        try {
+            return baca.ambil();
+        } catch (SQLException ex) {
+            info(awalanPesan + Sql.pesanRamah(ex));
+            return List.of();
+        }
+    }
+
+    /** Fungsi kecil untuk membaca daftar pilihan dari DAO (biar try/catch-nya satu). */
+    private interface PembacaDaftar {
+        List<String> ambil() throws SQLException;
+    }
+
+    /** Penanganan eror untuk tambahProduk(). Kode belum tentu ada, jadi sebut namanya. */
     private void gagalTambah(Produk p, SQLException ex) {
         JOptionPane.showMessageDialog(this,
-                "Gagal menambah produk " + p.kode() + ": " + Sql.pesanRamah(ex),
+                "Gagal menambah produk " + p.nama() + ": " + Sql.pesanRamah(ex),
                 "Kesalahan", JOptionPane.ERROR_MESSAGE);
     }
 
@@ -190,7 +227,7 @@ public class ProdukPanel extends JPanel {
             info("Pilih dulu satu produk di tabel.");
             return;
         }
-        ProdukDialog dlg = new ProdukDialog(jendela(), p);
+        ProdukDialog dlg = new ProdukDialog(jendela(), p, kategoriTersedia(), satuanTersedia());
         dlg.setVisible(true);
         Produk hasil = dlg.hasil();
         if (hasil == null) {

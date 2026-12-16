@@ -26,9 +26,18 @@ public final class Sql {
 
     // ---- DDL: skema tabel (kompatibel H2, MySQL, PostgreSQL) ----
 
+    /**
+     * Tabel produk dengan id otomatis.
+     *
+     * id   = nomor urut otomatis dari database (kunci utama). Dipakai sistem
+     *        untuk membuat kode produk, jadi kasir tidak perlu mengetik kode.
+     * kode = kode barang yang tampil di struk/laporan. Unik, tetapi TIDAK lagi
+     *        kunci utama - karena itu bisa diisi belakangan setelah id terbit.
+     */
     public static final String DDL_PRODUK = """
         CREATE TABLE IF NOT EXISTS produk (
-            kode       VARCHAR(20) PRIMARY KEY,
+            id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+            kode       VARCHAR(20) NOT NULL UNIQUE,
             nama       VARCHAR(120) NOT NULL,
             kategori   VARCHAR(40),
             satuan     VARCHAR(20),
@@ -37,6 +46,41 @@ public final class Sql {
             stok       INT NOT NULL DEFAULT 0
         )
         """;
+
+    // ---- Migrasi: tabel produk lama (kode sebagai kunci utama) -> id otomatis ----
+
+    /**
+     * Cek apakah kolom id sudah ada. Dipakai sebelum migrasi supaya perintah
+     * ALTER hanya dijalankan sekali. INFORMATION_SCHEMA ada di H2, MySQL,
+     * MariaDB, dan PostgreSQL, jadi cara ini portabel.
+     */
+    public static final String PRODUK_ADA_KOLOM_ID = """
+        SELECT COUNT(*) FROM information_schema.columns
+         WHERE LOWER(table_name) = 'produk' AND LOWER(column_name) = 'id'
+        """;
+
+    /** Migrasi untuk MySQL/MariaDB: buang PK lama, pasang id otomatis, kode jadi unik. */
+    public static final String[] MIGRASI_PRODUK_MYSQL = {
+        "ALTER TABLE produk DROP PRIMARY KEY",
+        "ALTER TABLE produk ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT FIRST,"
+                + " ADD PRIMARY KEY (id)",
+        "ALTER TABLE produk ADD UNIQUE KEY uk_produk_kode (kode)",
+    };
+
+    /** Migrasi untuk H2 (dipakai kalau berkas H2 lama masih memakai kode sebagai PK). */
+    public static final String[] MIGRASI_PRODUK_H2 = {
+        "ALTER TABLE produk DROP PRIMARY KEY",
+        "ALTER TABLE produk ADD COLUMN id BIGINT AUTO_INCREMENT",
+        "ALTER TABLE produk ADD PRIMARY KEY (id)",
+        "ALTER TABLE produk ADD CONSTRAINT uk_produk_kode UNIQUE (kode)",
+    };
+
+    /** Migrasi untuk PostgreSQL (cabang opsional). */
+    public static final String[] MIGRASI_PRODUK_PG = {
+        "ALTER TABLE produk DROP CONSTRAINT produk_pkey",
+        "ALTER TABLE produk ADD COLUMN id BIGSERIAL PRIMARY KEY",
+        "ALTER TABLE produk ADD CONSTRAINT uk_produk_kode UNIQUE (kode)",
+    };
 
     public static final String DDL_TRANSAKSI = """
         CREATE TABLE IF NOT EXISTS transaksi (
@@ -104,11 +148,46 @@ public final class Sql {
 
     // ---- DML: CRUD data master produk (dipakai ProdukPanel/ProdukDialog) ----
 
-    /** Tambah produk baru. Kode harus unik (kalau kembar -> pelanggaran kunci utama). */
+    /**
+     * Tambah produk baru. Kolom kode diisi nilai sementara oleh DAO (kode asli
+     * baru bisa dibuat setelah database menerbitkan kolom id), lalu diperbarui
+     * lewat {@link #PRODUK_SET_KODE}.
+     */
     public static final String PRODUK_TAMBAH = """
         INSERT INTO produk (kode, nama, kategori, satuan, harga_beli, harga_jual, stok)
         VALUES (?,?,?,?,?,?,?)
         """;
+
+    /**
+     * Pasang kode produk final hasil bentukan sistem (mis. "P0142") berdasarkan
+     * id yang baru diterbitkan database.
+     */
+    public static final String PRODUK_SET_KODE =
+            "UPDATE produk SET kode = ? WHERE id = ?";
+
+    /**
+     * Daftar kategori yang SUDAH ADA di tabel produk, untuk mengisi dropdown
+     * (jadi pengguna memilih, bukan mengetik). Kategori kosong tidak ikut.
+     */
+    public static final String PRODUK_KATEGORI = """
+        SELECT DISTINCT kategori FROM produk
+         WHERE kategori IS NOT NULL AND kategori <> ''
+         ORDER BY kategori
+        """;
+
+    /**
+     * Daftar satuan yang SUDAH ADA di tabel produk (mis. pcs, botol, kg),
+     * untuk dropdown di form. Satuan kosong tidak ikut.
+     */
+    public static final String PRODUK_SATUAN = """
+        SELECT DISTINCT satuan FROM produk
+         WHERE satuan IS NOT NULL AND satuan <> ''
+         ORDER BY satuan
+        """;
+
+    /** Ambil id baris produk berdasarkan kodenya (dipakai setelah kode final dibuat). */
+    public static final String PRODUK_ID_BY_KODE =
+            "SELECT id FROM produk WHERE kode = ?";
 
     /**
      * Ubah data produk berdasarkan kode. Kode sendiri tidak diubah (dipakai

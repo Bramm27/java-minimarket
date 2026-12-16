@@ -50,6 +50,7 @@ public final class Database {
                 st.execute(Sql.DDL_PRODUK);                 // tabel produk
                 st.execute(Sql.DDL_TRANSAKSI);              // tabel transaksi
                 st.execute(Sql.DDL_TRANSAKSI_DETAIL);       // tabel rincian
+                migrasiProdukId(st);                        // produk lama -> kolom id
                 buatIndeks(st);                             // indeks pencarian
             }
             importDatasetBilaKosong();
@@ -61,6 +62,33 @@ public final class Database {
         } catch (Exception e) {
             throw new IllegalStateException("Gagal menyiapkan database: " + Sql.pesanRamah(e), e);
         }
+    }
+
+    /**
+     * Migrasi tabel produk lama: dulu kode barang dipakai sebagai kunci utama
+     * sehingga harus diketik manual. Versi sekarang memakai kolom id otomatis,
+     * dan kode diisi sistem.
+     *
+     * Dicek dulu lewat INFORMATION_SCHEMA supaya ALTER hanya jalan sekali;
+     * perintah ALTER-nya berbeda per dialek (lihat konstanta MIGRASI_PRODUK_*).
+     */
+    private static void migrasiProdukId(Statement st) throws SQLException {
+        try (ResultSet rs = st.executeQuery(Sql.PRODUK_ADA_KOLOM_ID)) {
+            rs.next();
+            if (rs.getInt(1) > 0) {
+                return;                          // sudah punya kolom id
+            }
+        }
+        String dialek = DbConfig.dialect();
+        String[] langkah = switch (dialek) {
+            case "mysql", "mariadb" -> Sql.MIGRASI_PRODUK_MYSQL;
+            case "postgresql" -> Sql.MIGRASI_PRODUK_PG;
+            default -> Sql.MIGRASI_PRODUK_H2;
+        };
+        for (String sql : langkah) {
+            st.execute(sql);
+        }
+        System.out.println("Migrasi tabel produk: kode -> id otomatis (" + dialek + ")");
     }
 
     /**

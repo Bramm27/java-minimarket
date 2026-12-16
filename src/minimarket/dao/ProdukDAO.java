@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -81,16 +82,74 @@ public class ProdukDAO {
     }
 
     /**
-     * Tambah produk baru ke tabel produk.
-     * Penjagaan: produk dengan kode sama akan ditolak database (kunci utama);
-     * exception-nya diterjemahkan jadi pesan "Data sudah ada ..." oleh
-     * {@link minimarket.db.Sql#pesanRamah}.
+     * Tambah produk baru. Kode TIDAK lagi diketik pengguna: model produk
+     * dikirim dengan kode kosong, lalu:
+     *
+     *   1. baris disisipkan dengan kode sementara (kolom kode wajib unik),
+     *   2. database menerbitkan kolom id otomatis,
+     *   3. kode final dibentuk dari id itu (mis. "P0142") dan disimpan balik.
+     *
+     * Kalau pemanggil mengisi kode sendiri (mis. impor data), kode itu dipakai
+     * apa adanya dan tidak ditimpa.
+     *
+     * @return kode produk yang akhirnya tersimpan
      */
-    public void tambah(Produk p) throws SQLException {
+    public String tambah(Produk p) throws SQLException {
+        boolean kodeOtomatis = p.kode() == null || p.kode().isBlank();
         try (Connection c = Database.connect();
-             PreparedStatement ps = c.prepareStatement(Sql.PRODUK_TAMBAH)) {
-            isiKolom(ps, p);
+             PreparedStatement ps = c.prepareStatement(Sql.PRODUK_TAMBAH,
+                     Statement.RETURN_GENERATED_KEYS)) {
+            isiKolom(ps, p, kodeOtomatis);
             ps.executeUpdate();
+            if (!kodeOtomatis) {
+                return p.kode();                  // kode dari pemanggil dipakai apa adanya
+            }
+            long id;
+            try (ResultSet kunci = ps.getGeneratedKeys()) {
+                if (!kunci.next()) {
+                    throw new SQLException("Database tidak memberi nomor id produk baru.");
+                }
+                id = kunci.getLong(1);
+            }
+            String kode = String.format("P%04d", id);   // P0001, P0002, ...
+            try (PreparedStatement up = c.prepareStatement(Sql.PRODUK_SET_KODE)) {
+                up.setString(1, kode);
+                up.setLong(2, id);
+                up.executeUpdate();
+            }
+            return kode;
+        }
+    }
+
+    /**
+     * Daftar kategori yang sudah ada di tabel produk, untuk mengisi dropdown
+     * di form (pengguna memilih, tidak mengetik).
+     */
+    public List<String> daftarKategori() throws SQLException {
+        return daftarKolom(Sql.PRODUK_KATEGORI);
+    }
+
+    /**
+     * Daftar satuan yang sudah ada di tabel produk (pcs, botol, kg, ...),
+     * untuk mengisi dropdown di form.
+     */
+    public List<String> daftarSatuan() throws SQLException {
+        return daftarKolom(Sql.PRODUK_SATUAN);
+    }
+
+    /**
+     * Jalankan query "SELECT DISTINCT satu kolom" lalu kumpulkan hasilnya jadi
+     * daftar teks. Dipakai untuk isi dropdown kategori dan satuan.
+     */
+    private List<String> daftarKolom(String sql) throws SQLException {
+        try (Connection c = Database.connect();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            List<String> hasil = new ArrayList<>();
+            while (rs.next()) {
+                hasil.add(rs.getString(1));
+            }
+            return hasil;
         }
     }
 
@@ -126,15 +185,28 @@ public class ProdukDAO {
         }
     }
 
-    /** Isi 7 parameter INSERT produk sesuai urutan kolom di Sql.PRODUK_TAMBAH. */
-    private void isiKolom(PreparedStatement ps, Produk p) throws SQLException {
-        ps.setString(1, p.kode());
+    /**
+     * Isi 7 parameter INSERT produk sesuai urutan kolom di Sql.PRODUK_TAMBAH.
+     * Kalau kodeOtomatis = true, kolom kode diisi nilai sementara yang unik;
+     * kode final dipasang belakangan setelah database menerbitkan id.
+     */
+    private void isiKolom(PreparedStatement ps, Produk p, boolean kodeOtomatis) throws SQLException {
+        ps.setString(1, kodeOtomatis ? kodeSementara() : p.kode());
         ps.setString(2, p.nama());
         ps.setString(3, p.kategori());
         ps.setString(4, p.satuan());
         ps.setInt(5, p.hargaBeli());
         ps.setInt(6, p.hargaJual());
         ps.setInt(7, p.stok());
+    }
+
+    /**
+     * Kode sementara sebelum kode final dibuat. Harus unik dan maksimal 20
+     * karakter (panjang kolom kode); dipakai hanya dalam hitungan milidetik,
+     * jadi cukup memakai waktu sistem.
+     */
+    private String kodeSementara() {
+        return "TMP" + (System.nanoTime() % 1_000_000_000_000L);
     }
 
     /** Ubah satu baris ResultSet menjadi objek Produk (pemetaan kolom). */
